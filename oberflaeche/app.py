@@ -1,0 +1,558 @@
+# -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
+"""Hauptprogramm: Fenster, Taskleiste, Ereignisse, Überwachung im Hintergrund."""
+import logging, os, queue, re, threading, time
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from kern.kartenindex import _sicht_cache, lade_index, name_stadt
+from kern.waechter import Waechter
+from oberflaeche import aussehen
+from oberflaeche.assistent import AssistentTeil
+from oberflaeche.dialoge import DialogeTeil
+from oberflaeche.einstellungen_seite import EinstellungenTeil
+from oberflaeche.fehlt import FehltTeil
+from oberflaeche.helfer import fehler_text, symbol_bild, system_sprache, ton
+from oberflaeche.protokoll_seite import ProtokollTeil
+from oberflaeche.uebersicht import UebersichtTeil
+from oberflaeche.verlauf import VerlaufTeil
+from system.bericht import alles_loeschen
+from system.extractor import einrichten, finde_extractor
+from system.konfig import einstellungen_laden, einstellungen_speichern
+from system.pfade import daten_ordner, index_pfad, json_lesen, oeffne_url
+from system.spielsuche import finde_profile, index_passt, pruefe_spielordner
+from system.updates import pruefe_update
+from system.version import STEAM_SPIELEN
+from texte import texte as tx
+from texte.texte import tr
+
+log = logging.getLogger("completionist")
+
+
+class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, EinstellungenTeil, DialogeTeil):
+    """Hauptprogramm: Fenster, Taskleiste, Ereignisse, Überwachung im Hintergrund."""
+
+    def __init__(self, root, argv=()):
+        self.root = root
+        self.argv = list(argv)
+        self.e = einstellungen_laden()
+        if not self.e.get("sprache"):
+            self.e["sprache"] = system_sprache()
+        tx.setze_sprache(self.e["sprache"])
+        if self.e.get("modus") not in aussehen.MODI:
+            # erster Start: einmalig das nehmen, was Windows gerade benutzt
+            self.e["modus"] = "dunkel" if aussehen.windows_dunkel() else "hell"
+        self.q = queue.Queue()
+        self.sperre = threading.Lock()
+        self.stop = threading.Event()
+        self.index = None
+        self.waechter = None
+        self.thread = None
+        self.pausiert = False
+        self.einlesen_laeuft = False
+        self.letzte = {}                 # Platz -> letztes Pruef-Ereignis
+        self.plaetze = []                # [(Schluessel, Profil, Name)]
+        self.platz = None
+        self.update_info = None
+        self.tray = None
+        self.fehlt_cache = {}
+        self.verlauf_pfad = os.path.join(daten_ordner(), "verlauf.json")
+        try:
+            self.verlauf = json_lesen(self.verlauf_pfad)
+        except (OSError, ValueError):
+            self.verlauf = []
+        self.farben = dict(tx.FARBEN_STANDARD, **{k: v for k, v in (self.e.get("farben") or {}).items()
+                                                     if k in tx.FARBEN_STANDARD})
+
+        root.title(tr("titel"))
+        self._startgroesse()
+        # Mausrad ueber Auswahlfeldern soll nichts verstellen, sondern die Seite weiter scrollen
+        # (die Klassenbindung wird geleert; das Scrollen des Rollrahmens haengt an "all" und laeuft weiter)
+        for ereignis in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            root.bind_class("TCombobox", ereignis, lambda e: None)
+        self.bild = symbol_bild(64)
+        if self.bild is not None:
+            try:
+                from PIL import ImageTk
+                self._icon = ImageTk.PhotoImage(self.bild)
+                root.iconphoto(True, self._icon)
+            except Exception:
+                pass
+        self.farben_setzen()
+        root.protocol("WM_DELETE_WINDOW", self.fenster_zu)
+        root.report_callback_exception = lambda *a: log.error("Fehler im Fenster", exc_info=a)
+        self.rahmen = None
+        self.tray_starten()
+        if self.e.get("eingerichtet") and self._index_laden():
+            self.hauptfenster()
+            self.waechter_starten()
+            if "--autostart" in self.argv and self.tray:
+                root.after(50, root.withdraw)
+        elif self.e.get("eingerichtet") and os.path.isfile(index_pfad()) and finde_extractor(self.e) \
+                and pruefe_spielordner(self.e.get("spielordner")) is None:
+            # Kartenuebersicht einer aelteren Version: im Hintergrund neu einlesen, ohne Assistent
+            log.info("Kartenuebersicht ist veraltet, wird neu eingelesen")
+            self.hauptfenster()
+            root.after(500, lambda: self.neu_einlesen(automatisch=True, text_key="index_veraltet"))
+        else:
+            self.assistent(1)
+        if self.e.get("updates", True):
+            threading.Thread(target=self._update_suchen, daemon=True).start()
+        self._neuigkeiten_vormerken()
+        root.after(300, self.pumpe)
+
+    def farben_setzen(self):
+        self.p = aussehen.Palette(self.e.get("modus", "hell"), self.e.get("akzent", "standard"))
+        aussehen.anwenden(self.root, self.p)
+
+    def _startgroesse(self):
+        """Hauptfenster mittig, mittelgross (zuletzt benutzte normale Groesse, hoechstens 80 % des Bildschirms)."""
+        r = self.root
+        sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
+        r.minsize(min(900, int(sw * .9)), min(640, int(sh * .85)))
+        w, h = int(sw * .7), int(sh * .72)
+        m = re.match(r"(\d+)x(\d+)", str(self.e.get("fenster") or ""))
+        if m:
+            w, h = int(m.group(1)), int(m.group(2))
+        w = max(min(w, int(sw * .8)), min(900, int(sw * .9)))
+        h = max(min(h, int(sh * .8)), min(640, int(sh * .85)))
+        r.geometry("%dx%d+%d+%d" % (w, h, max(0, (sw - w) // 2), max(0, (sh - h) // 2 - 20)))
+
+    def _groesse_merken(self):
+        """Nur die Groesse im normalen Zustand merken (maximiert/minimiert zaehlt nicht)."""
+        try:
+            if self.root.state() == "normal":
+                self.e["fenster"] = "%dx%d" % (self.root.winfo_width(), self.root.winfo_height())
+        except tk.TclError:
+            pass
+
+    def zentrieren(self, d, breite=None, hoehe=None):
+        """Dialog mittig ueber dem Hauptfenster (oder dem Bildschirm, wenn das Hauptfenster versteckt ist)."""
+        try:
+            d.update_idletasks()
+            w = breite or d.winfo_reqwidth()
+            h = hoehe or d.winfo_reqheight()
+            sw, sh = d.winfo_screenwidth(), d.winfo_screenheight()
+            if self.root.state() in ("normal", "zoomed"):
+                cx = self.root.winfo_rootx() + self.root.winfo_width() // 2
+                cy = self.root.winfo_rooty() + self.root.winfo_height() // 2
+            else:
+                cx, cy = sw // 2, sh // 2
+            x = min(max(0, cx - w // 2), max(0, sw - w))
+            y = min(max(0, cy - h // 2), max(0, sh - h - 40))
+            d.geometry(("%dx%d" % (w, h) if (breite or hoehe) else "") + "+%d+%d" % (x, y))
+        except tk.TclError:
+            pass
+
+    def dialog(self, titel, breite=None, hoehe=None):
+        d = tk.Toplevel(self.root, background=self.p.bg)
+        d.title(titel)
+        d.transient(self.root)
+        aussehen.dunkle_titelleiste(d, self.p.dunkel)
+        d.after_idle(lambda: self.zentrieren(d, breite, hoehe))
+        return d
+
+    def _index_laden(self):
+        try:
+            self.index = lade_index(index_pfad())
+            return True
+        except Exception as f:
+            log.info("Kein gueltiger Index: %s", f)
+            self.index = None
+            return False
+
+    def speichern(self):
+        self.e["farben"] = {k: v for k, v in self.farben.items() if tx.FARBEN_STANDARD.get(k) != v}
+        einstellungen_speichern(self.e)
+
+    def neu_aufbauen(self):
+        if self.rahmen is not None:
+            self.rahmen.destroy()
+        self.rahmen = ttk.Frame(self.root, padding=14)
+        self.rahmen.pack(fill="both", expand=True)
+        return self.rahmen
+
+    def zeigen(self):
+        self.root.deiconify()
+        self.root.lift()
+        try:
+            self.root.attributes("-topmost", True)
+            self.root.after(300, lambda: self.root.attributes("-topmost", False))
+        except tk.TclError:
+            pass
+        self.root.focus_force()
+        if getattr(self, "neu_ausstehend", False):
+            self.root.after(500, self._neuigkeiten_falls_ausstehend)
+
+    def fenster_zu(self):
+        if self.tray and self.e.get("eingerichtet"):
+            self.root.withdraw()
+            if not self.e.get("tray_hinweis_gezeigt"):
+                self.e["tray_hinweis_gezeigt"] = True
+                self.speichern()
+                self.melden(tr("im_hintergrund"))
+        else:
+            self.beenden()
+
+    def beenden(self):
+        try:
+            self._groesse_merken()
+            self.speichern()
+        except Exception:
+            log.warning("Einstellungen beim Beenden nicht gespeichert", exc_info=True)
+        self.stop.set()
+        if self.tray:
+            try:
+                self.tray.stop()
+            except Exception:
+                pass
+        if getattr(self, "instanz", None):
+            self.instanz.schliessen()
+        log.info("Completionist beendet")
+        self.root.destroy()
+
+    def tray_starten(self):
+        if self.bild is None:
+            return
+        try:
+            import pystray
+        except Exception:
+            return
+        ruf = lambda f: (lambda *a: self.q.put({"typ": "ui", "f": f}))
+        menue = pystray.Menu(pystray.MenuItem(lambda i: tr("tray_oeffnen"), ruf(self.zeigen), default=True),
+                             pystray.MenuItem(lambda i: tr("tray_beenden"), ruf(self.beenden)))
+        self.tray = pystray.Icon("Completionist", self.bild, "Completionist", menue)
+        try:
+            alt = self.tray._on_notify          # Klick auf die Benachrichtigung holt das Fenster nach vorn
+
+            def neu(wparam, lparam):
+                if lparam == 0x0405:           # NIN_BALLOONUSERCLICK
+                    self.q.put({"typ": "ui", "f": self.zeigen})
+                return alt(wparam, lparam)
+            self.tray._on_notify = neu
+            self.tray._message_handlers = {k: (neu if v == alt else v)
+                                           for k, v in getattr(self.tray, "_message_handlers", {}).items()}
+        except Exception:
+            pass
+        try:
+            self.tray.run_detached()
+        except Exception:
+            log.exception("Taskleistensymbol")
+            self.tray = None
+
+    def melden(self, text):
+        if self.tray and self.e.get("benachrichtigung", True):
+            try:
+                self.tray.notify(text, tr("noti_titel"))
+            except Exception as f:
+                log.info("Benachrichtigung nicht angezeigt: %s", f)
+
+    def pumpe(self):
+        try:
+            while True:
+                ev = self.q.get_nowait()
+                try:
+                    self.ereignis(ev)
+                except Exception:
+                    log.exception("Ereignis %s", ev.get("typ"))
+        except queue.Empty:
+            pass
+        if not self.stop.is_set():
+            self.root.after(250, self.pumpe)
+
+    def ereignis(self, ev):
+        typ = ev["typ"]
+        if typ == "ui":
+            ev["f"]()
+        elif typ == "plaetze":
+            self.plaetze = ev["plaetze"]
+            if self.platz not in [p[0] for p in self.plaetze]:
+                self.platz = self.plaetze[0][0] if self.plaetze else None
+            self.platz_anzeige()
+        elif typ in ("gespeichert", "fehler"):
+            vorige = self.letzte.get(ev["platz"])
+            if typ == "gespeichert" and not self.hat_neues(ev) and vorige and vorige["typ"] == "gespeichert" \
+                    and self.hat_neues(vorige):
+                # Pruefung ohne Neuigkeiten ueberschreibt die letzte Meldung nicht (sonst verschwindet sie,
+                # wenn das Spiel kurz danach noch einmal speichert, z. B. Autosave)
+                vorige["danach"] = time.strftime("%H:%M:%S")
+            else:
+                self.letzte[ev["platz"]] = ev
+            if typ == "gespeichert" and ev["geschrieben"]:
+                self.verlauf_eintragen(ev)
+                if self.e.get("ton", True) and (ev["staedte"] or ev["laender"]):
+                    if not ton():
+                        self.root.bell()
+                namen = [self.stadt(s) for s in ev["staedte"]]
+                if ev["laender"]:
+                    self.melden(tr("noti_land", ", ".join(tx.land_name(l) for l in ev["laender"])))
+                elif namen:
+                    self.melden(tr("noti_stadt", ", ".join(namen[:6]) + (" …" if len(namen) > 6 else "")))
+            self.fehlt_cache.pop(ev["platz"], None)
+            if ev["platz"] == self.platz or self.platz is None:
+                self.platz = ev["platz"]
+                self.uebersicht_aktualisieren()
+        elif typ == "neu_einrichten":
+            self.neu_einlesen(automatisch=True)
+        elif typ == "update":
+            self.update_info = ev["info"]
+            self.update_leiste()
+        elif typ == "fehlt":
+            self.fehlt_cache[ev["platz"]] = ev["daten"]
+            self.fehlt_zeigen()
+
+    def waechter_starten(self):
+        if self.index is None:
+            return
+        if self.waechter is None:
+            self.waechter = Waechter(
+                lambda: [p for p, _, _ in finde_profile()], self.index, lambda: self.e, daten_ordner(),
+                index_pruefen=lambda: index_passt(self.index, self.e.get("spielordner")))
+        else:
+            self.waechter.index = self.index
+        if self.thread is None or not self.thread.is_alive():
+            self.thread = threading.Thread(target=self._schleife, daemon=True)
+            self.thread.start()
+        log.info("Ueberwachung gestartet (Praefix %r, Regeln %s)", self.e.get("praefix"), self.waechter.regeln())
+        self.status_anzeige()
+
+    def _schleife(self):
+        while not self.stop.is_set():
+            if not self.pausiert and not self.einlesen_laeuft and self.waechter:
+                try:
+                    with self.sperre:
+                        evs = self.waechter.schritt()
+                    for e in evs:
+                        self.q.put(e)
+                except Exception as f:
+                    log.exception("Ueberwachung")
+                    self.q.put({"typ": "fehler", "art": "lesen", "platz": self.platz or "?", "name": "",
+                                "text": str(f)})
+            self.stop.wait(3)
+
+    def regeln_geaendert(self):
+        """Nach geaenderten Regeln alle Completionist-Staende neu pruefen."""
+        self.speichern()
+        if self.waechter:
+            with self.sperre:
+                self.waechter.stempel.clear()
+                for z in self.waechter.zustand.values():
+                    z["hash"] = None
+        self.fehlt_cache.clear()
+
+    def stadt(self, s):
+        return name_stadt(self.index, s) if self.index else s
+
+    def hauptfenster(self):
+        f = self.neu_aufbauen()
+        self.root.title(tr("titel"))
+        kopf = ttk.Frame(f)
+        kopf.pack(fill="x")
+        links = ttk.Frame(kopf)
+        links.pack(side="left")
+        ttk.Label(links, text=tr("titel"), style="Titel.TLabel").pack(anchor="w")
+        ttk.Label(links, text=tr("untertitel"), style="Unter.TLabel").pack(anchor="w")
+        rechts = ttk.Frame(kopf)
+        rechts.pack(side="right")
+        ttk.Button(rechts, text=tr("hilfe"), width=3, command=self.hilfe).pack(side="right")
+        ttk.Button(rechts, text=tr("problem"), command=self.problem_melden).pack(side="right", padx=6)
+        self.upd_rahmen = ttk.Frame(f)
+        self.upd_rahmen.pack(fill="x")
+        self.update_leiste()
+
+        leiste = ttk.Frame(f, padding=(0, 10))
+        leiste.pack(fill="x")
+        ttk.Button(leiste, text=tr("spielen"), style="Gross.TButton",
+                   command=lambda: oeffne_url(STEAM_SPIELEN)).pack(side="left")
+        self.punkt = tk.Canvas(leiste, width=18, height=18, highlightthickness=0, background=self.p.bg)
+        self.punkt.pack(side="left", padx=(16, 4))
+        self.status_l = ttk.Label(leiste, text="")
+        self.status_l.pack(side="left")
+        self.pause_k = ttk.Button(leiste, text=tr("pause"), command=self.pause_umschalten)
+        self.pause_k.pack(side="left", padx=10)
+        self.platz_rahmen = ttk.Frame(leiste)
+        self.platz_rahmen.pack(side="right")
+
+        self.nb = ttk.Notebook(f)
+        self.nb.pack(fill="both", expand=True)
+        self.t_ueb = ttk.Frame(self.nb, padding=8)
+        self.t_fehlt = ttk.Frame(self.nb, padding=8)
+        self.t_prot = ttk.Frame(self.nb, padding=8)
+        self.t_einst = ttk.Frame(self.nb, padding=8)
+        for fr, k in ((self.t_ueb, "tab_uebersicht"), (self.t_fehlt, "tab_fehlt"), (self.t_prot, "tab_protokoll"),
+                      (self.t_einst, "tab_einst")):
+            self.nb.add(fr, text=tr(k))
+        self.nb.bind("<<NotebookTabChanged>>", self._tab_gewechselt)
+        self.uebersicht_bauen()
+        self.fehlt_bauen()
+        self.protokoll_bauen()
+        self.einst_bauen()
+        self.status_anzeige()
+        self.platz_anzeige()
+
+    def farben_ueberall(self):
+        """Kategorie-Farben sofort in Letzter Pruefung, Tabelle und Was fehlt uebernehmen."""
+        for k, c in self.farben.items():
+            try:
+                self.karte_text.tag_configure(k, foreground=c)
+            except (tk.TclError, AttributeError):
+                pass
+        for f in (self.tabelle_zeigen, self.fehlt_laden):
+            try:
+                f()
+            except Exception:
+                log.exception("Farben neu zeichnen")
+
+    def neu_zeichnen(self):
+        """Fenster nach Aenderung von Sprache/Darstellung neu aufbauen, dabei Reiter und Scrollstelle behalten."""
+        try:
+            reiter = self.nb.index("current")
+        except (tk.TclError, AttributeError):
+            reiter = 0
+        try:
+            stelle = self.einst_rr.c.yview()[0]
+        except (tk.TclError, AttributeError):
+            stelle = 0.0
+        self.hauptfenster()
+        try:
+            self.nb.select(reiter)
+            self.root.update_idletasks()
+            self.einst_rr.c.yview_moveto(stelle)
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _tab_gewechselt(self, _=None):
+        i = self.nb.index(self.nb.select())
+        if i == 1:
+            self.fehlt_laden()
+        elif i == 2:
+            self.protokoll_zeigen()
+
+    def status_anzeige(self):
+        if not getattr(self, "punkt", None) or not self.punkt.winfo_exists():
+            return
+        an = self.thread is not None and self.thread.is_alive() and not self.pausiert
+        self.punkt.delete("all")
+        self.punkt.create_oval(3, 3, 15, 15, fill=self.p.ok if an else self.p.fehler, outline="")
+        self.status_l.configure(text=tr("laeuft") if an else (tr("pausiert") if self.pausiert
+                                                               else tr("laeuft_nicht")))
+        self.pause_k.configure(text=tr("fortsetzen") if self.pausiert else tr("pause"))
+
+    def pause_umschalten(self):
+        self.pausiert = not self.pausiert
+        log.info("Ueberwachung %s", "pausiert" if self.pausiert else "fortgesetzt")
+        self.status_anzeige()
+
+    def platz_anzeige(self):
+        if not getattr(self, "platz_rahmen", None) or not self.platz_rahmen.winfo_exists():
+            return
+        for w in self.platz_rahmen.winfo_children():
+            w.destroy()
+        if len(self.plaetze) > 1:
+            ttk.Label(self.platz_rahmen, text=tr("platz")).pack(side="left")
+            texte = ["%s · %s" % (n, p) for _, p, n in self.plaetze]
+            box = ttk.Combobox(self.platz_rahmen, values=texte, state="readonly", width=34)
+            keys = [k for k, _, _ in self.plaetze]
+            if self.platz in keys:
+                box.current(keys.index(self.platz))
+            box.pack(side="left", padx=4)
+
+            def wahl(_):
+                self.platz = keys[box.current()]
+                self.uebersicht_aktualisieren()
+                if self.nb.index(self.nb.select()) == 1:
+                    self.fehlt_laden()
+            box.bind("<<ComboboxSelected>>", wahl)
+        self.uebersicht_aktualisieren()
+
+    def assistent_erneut(self):
+        self.pausiert = True
+        self.assistent(1)
+
+    def neu_einlesen(self, automatisch=False, text_key="neu_einrichten_laeuft"):
+        if self.einlesen_laeuft:
+            return
+        exe = finde_extractor(self.e)
+        if not exe or pruefe_spielordner(self.e.get("spielordner")) is not None:
+            self.assistent(3)
+            return
+        self.einlesen_laeuft = True
+        if automatisch:
+            self.melden(tr(text_key))
+            log.info("Spiel hat sich geaendert, Karte wird neu eingelesen")
+        if getattr(self, "neu_balken", None) and self.neu_balken.winfo_exists():
+            self.neu_balken.pack(fill="x", pady=4)
+            self.neu_status.configure(text=tr(text_key) if automatisch else "")
+        if getattr(self, "kein_platz", None) and self.kein_platz.winfo_exists() and automatisch:
+            self.kein_platz.configure(text=tr(text_key), foreground=self.p.akzent)
+
+        def fs(anteil, info):
+            def ui():
+                if getattr(self, "neu_balken", None) and self.neu_balken.winfo_exists():
+                    self.neu_balken["value"] = int(anteil * 1000)
+                    self.neu_status.configure(text=self._fortschritt_text(info))
+                if automatisch and getattr(self, "kein_platz", None) and self.kein_platz.winfo_exists():
+                    self.kein_platz.configure(text="%s  (%d %%)" % (tr(text_key), int(anteil * 100)),
+                                              foreground=self.p.akzent)
+            self.q.put({"typ": "ui", "f": ui})
+
+        def arbeit():
+            try:
+                idx = einrichten(self.e["spielordner"], fs, exe)
+
+                def ok():
+                    self.index = idx
+                    _sicht_cache.clear()
+                    self.einlesen_laeuft = False
+                    self.waechter_starten()
+                    self.regeln_geaendert()
+                    self.hauptfenster()
+                self.q.put({"typ": "ui", "f": ok})
+            except Exception as fehler:
+                log.exception("Neu einlesen")
+                m = fehler_text(fehler)
+
+                def schlecht():
+                    self.einlesen_laeuft = False
+                    if getattr(self, "neu_status", None) and self.neu_status.winfo_exists():
+                        self.neu_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
+                self.q.put({"typ": "ui", "f": schlecht})
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    def alles_loeschen(self):
+        if not messagebox.askyesno(tr("e_loeschen"), tr("e_loeschen_frage", daten_ordner()),
+                                   icon="warning", parent=self.root):
+            return
+        self.stop.set()
+        time.sleep(0.3)
+        alles_loeschen()
+        if self.tray:
+            try:
+                self.tray.stop()
+            except Exception:
+                pass
+        if getattr(self, "instanz", None):
+            self.instanz.schliessen()
+        self.root.destroy()
+
+    def _update_suchen(self):
+        try:
+            info = pruefe_update()
+            if info:
+                log.info("Update verfuegbar: %s", info["version"])
+                self.q.put({"typ": "update", "info": info})
+        except Exception as f:
+            log.info("Update-Pruefung nicht moeglich: %s", f)
+
+    def update_leiste(self):
+        if not getattr(self, "upd_rahmen", None) or not self.upd_rahmen.winfo_exists():
+            return
+        for w in self.upd_rahmen.winfo_children():
+            w.destroy()
+        if not self.update_info:
+            return
+        z = ttk.Frame(self.upd_rahmen, padding=6, relief="groove")
+        z.pack(fill="x", pady=(6, 0))
+        ttk.Label(z, text=tr("upd_da", self.update_info["version"]), style="Fett.TLabel").pack(side="left")
+        ttk.Button(z, text=tr("upd_jetzt"), command=self.update_dialog).pack(side="right")
