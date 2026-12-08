@@ -1,0 +1,5 @@
+# Feste, getestete Versionen (ein fremdes Update soll den Bau nicht unbemerkt veraendern).
+# Zum Aktualisieren: Version hier aendern, GitHub-Ablauf gruen abwarten, im Spiel testen.
+pycryptodome==4.7.0
+Pillow==13.0.0
+pystray==0.19.5
