@@ -1,0 +1,126 @@
+name: Bauen und testen / Build and test
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhaengigkeiten / dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-bau.txt
+
+      - name: Logik-Tests auf Windows / logic tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Extractor pruefen (Download und Aufruf) / check extractor
+        run: python tests/extractor_pruefen.py
+
+      - name: Symbol erzeugen / create icon
+        run: python -c "from oberflaeche.helfer import symbol_bild; symbol_bild(256).save('completionist.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+
+      - name: Programm bauen (Ordner) / build program (folder)
+        run: >
+          pyinstaller --onedir --windowed --noupx --name Completionist --icon completionist.ico
+          --hidden-import Crypto.Cipher.AES --hidden-import pystray._win32 --hidden-import PIL._tkinter_finder
+          completionist.py
+
+      - name: Selbsttest Programm / self-test program
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\Completionist\Completionist.exe -ArgumentList "--selbsttest","$PWD\selbsttest.txt" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
+          Get-Content selbsttest.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Inno Setup installieren / install Inno Setup
+        run: choco install innosetup --version=6.7.1 -y --no-progress --allow-downgrade
+
+      - name: Installationsprogramm bauen / build installer
+        shell: pwsh
+        run: |
+          $v = python -c "from system.version import VERSION; print(VERSION)"
+          "VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$v" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Installieren, testen, deinstallieren / install, test, uninstall
+        shell: pwsh
+        run: |
+          $setup = "dist\Completionist-Setup-$env:VERSION.exe"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOSTART=1","/DIR=$env:RUNNER_TEMP\CTest" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Host "Installation fehlgeschlagen: $($p.ExitCode)"; exit 1 }
+          Start-Sleep -Seconds 3
+          Get-Process Completionist -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\CTest\Completionist.exe" -ArgumentList "--selbsttest","$PWD\selbsttest2.txt" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
+          Get-Content selbsttest2.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+          # Update ueber die vorhandene Installation (zweiter Durchlauf)
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOSTART=1","/DIR=$env:RUNNER_TEMP\CTest" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Host "Update fehlgeschlagen: $($p.ExitCode)"; exit 1 }
+          Start-Sleep -Seconds 3
+          Get-Process Completionist -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not (Test-Path "$env:RUNNER_TEMP\CTest\Completionist.exe")) { Write-Host "Update unvollstaendig"; exit 1 }
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\CTest\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -PassThru
+          $null = $p.Handle
+          $p.WaitForExit(300000) | Out-Null
+          Start-Sleep -Seconds 3
+          if (Test-Path "$env:RUNNER_TEMP\CTest\Completionist.exe") { Write-Host "Deinstallation unvollstaendig"; exit 1 }
+          Write-Host "Installation und Deinstallation OK"
+
+      - name: Pruefsumme / checksum
+        shell: pwsh
+        run: |
+          $name = "Completionist-Setup-$env:VERSION.exe"
+          $h = (Get-FileHash "dist\$name" -Algorithm SHA256).Hash.ToLower()
+          "$h  $name" | Out-File -Encoding ascii "dist\$name.sha256"
+          "SHA256=$h" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "SHA-256: $h"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Completionist-Setup
+          path: |
+            dist/Completionist-Setup-*.exe
+            dist/Completionist-Setup-*.exe.sha256
+            TESTLISTE.md
+
+      - name: Release (nur bei Tag v*) / release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          # Version 0.x = Beta (Vorab-Version); eigener Text im Release bleibt, Prüfsumme wird angehängt
+          prerelease: ${{ startsWith(env.VERSION, '0.') }}
+          append_body: true
+          files: |
+            dist/Completionist-Setup-*.exe
+            dist/Completionist-Setup-*.exe.sha256
+          body: |
+            **SHA-256:** `${{ env.SHA256 }}`
+
+            Prüfen / verify: `Get-FileHash .\Completionist-Setup-${{ env.VERSION }}.exe`
+            VirusTotal: https://www.virustotal.com/gui/file/${{ env.SHA256 }}
+
+            Änderungen: siehe CHANGELOG.md · Changes: see CHANGELOG.md
