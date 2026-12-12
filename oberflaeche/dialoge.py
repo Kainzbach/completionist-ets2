@@ -10,7 +10,7 @@ from oberflaeche.helfer import fehler_text
 from system.bericht import ARTEN, MAIL, betreff, issues_url, mail_url, neue_kennung, problembericht
 from system.pfade import ablage_ordner, daten_ordner, datei_zeigen, ist_tragbar, oeffne_url, unterordner
 from system.updates import update_installieren, update_laden
-from system.version import ANZEIGE_VERSION, REPO, VERSION, version_tupel
+from system.version import ANZEIGE_VERSION, KOFI, REPO, VERSION, version_tupel
 from texte import neuigkeiten as neu
 from texte.texte import tr
 
@@ -83,6 +83,7 @@ class DialogeTeil:
         ttk.Label(z, text="Completionist %s" % ANZEIGE_VERSION, style="Klein.TLabel").pack(side="left")
         ttk.Button(z, text=tr("projektseite"), command=lambda: oeffne_url("https://github.com/%s" % REPO)).pack(
             side="left", padx=8)
+        ttk.Button(z, text=tr("kofi"), command=lambda: oeffne_url(KOFI)).pack(side="left")
         ttk.Button(z, text=tr("schliessen"), command=d.destroy).pack(side="right")
 
     def auswahl(self, titel, text, knoepfe, standard=None, breite=560):

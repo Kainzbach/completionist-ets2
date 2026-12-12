@@ -24,7 +24,7 @@ from system.konfig import einstellungen_laden, einstellungen_speichern
 from system.pfade import daten_ordner, index_pfad, ist_tragbar, json_lesen, oeffne_url, ordner_oeffnen
 from system.spielsuche import finde_profile, index_passt, pruefe_spielordner
 from system.updates import pruefe_update
-from system.version import STEAM_SPIELEN
+from system.version import KOFI, STEAM_SPIELEN
 from texte import texte as tx
 from texte.texte import tr
 
@@ -174,6 +174,16 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         self.e["farben"] = {k: v for k, v in self.farben.items() if tx.FARBEN_STANDARD.get(k) != v}
         einstellungen_speichern(self.e)
         self.bestaetigen(getattr(self, "gespeichert_l", None), tr("gespeichert"))
+
+    def kofi_knopf_zeigen(self):
+        """Knopf „♥ Unterstützen“ im Kopf – lässt sich in den Einstellungen ausblenden (im „?“ immer da)."""
+        if not getattr(self, "kofi_knopf", None):
+            return
+        if self.e.get("unterstuetzen", True):
+            if not self.kofi_knopf.winfo_ismapped():
+                self.kofi_knopf.pack(side="right")
+        else:
+            self.kofi_knopf.pack_forget()
 
     def bestaetigen(self, label, text, dauer=2500):
         """Kurze Rueckmeldung neben einem Knopf (z. B. 'Gespeichert'), verschwindet von selbst."""
@@ -382,6 +392,8 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         rechts.pack(side="right")
         ttk.Button(rechts, text=tr("hilfe"), width=3, command=self.hilfe).pack(side="right")
         ttk.Button(rechts, text=tr("problem"), command=self.problem_melden).pack(side="right", padx=6)
+        self.kofi_knopf = ttk.Button(rechts, text=tr("kofi_kurz"), command=lambda: oeffne_url(KOFI))
+        self.kofi_knopf_zeigen()
         self.upd_rahmen = ttk.Frame(f)
         self.upd_rahmen.pack(fill="x")
         self.update_leiste()

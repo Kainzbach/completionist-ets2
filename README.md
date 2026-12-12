@@ -2,7 +2,8 @@
 
 **deine Karte auf 100 %, ehrlich erspielt** · *your map to 100 %, earned the honest way*
 
-**[⬇ Herunterladen / Download](../../releases/latest)** · 🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english)
+**[⬇ Herunterladen / Download](../../releases/latest)** · 🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english) ·
+**[♥ Unterstützen / Support](https://ko-fi.com/kainzbach)**
 
 > [!NOTE]
 > **Early Access:** Completionist ist fertig benutzbar und wird weiterentwickelt. Vor jeder Änderung wird der
@@ -334,6 +335,11 @@ kann auf Wunsch der Spielstand mit, das hilft sehr bei der Fehlersuche.
   anhängen. Das Programm füllt alles vor und zeigt es zum Kopieren an.
 - **Auf GitHub** – mit GitHub-Konto, [Formular](../../issues/new?template=fehler.yml).
 
+### Unterstützen
+
+Completionist ist kostenlos und bleibt es. Wenn es dir gefällt, kannst du mir auf
+**[Ko-fi](https://ko-fi.com/kainzbach)** einen Kaffee ausgeben – freiwillig, ohne Konto. Danke!
+
 ### Aus dem Quellcode starten
 
 ```
@@ -625,6 +631,11 @@ Windows user name is anonymised). For bugs the save can be included, which helps
 - **By e-mail** to **completionist@kainzbach.com** – no account needed. Subject with a reference such as
   `Completionist – F261212-CXRPKA; v0.2.0`; attach the ZIP. The program fills everything in for you.
 - **On GitHub** – with a GitHub account, [form](../../issues/new?template=fehler.yml).
+
+### Support
+
+Completionist is free and stays free. If you like it, you can buy me a coffee on
+**[Ko-fi](https://ko-fi.com/kainzbach)** – voluntary, no account needed. Thank you!
 
 ### Running from source
 

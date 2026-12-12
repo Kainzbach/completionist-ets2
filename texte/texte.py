@@ -309,6 +309,8 @@ T = {
                         "Treffer würden bearbeitet (mit Sicherung). Sicher?",
                         "Careful: this name is very short or matches autosaves or many saves. All matches would be "
                         "edited (with a backup). Are you sure?"),
+    "kofi_kurz": ("♥ Unterstützen", "♥ Support"),
+    "kofi": ("♥ Completionist unterstützen", "♥ Support Completionist"),
     "projektseite": ("Projektseite auf GitHub", "Project page on GitHub"),
     "einlesen_status": ("Karte wird eingelesen ({} %) – Aufdecken wartet", "Reading the map ({} %) – revealing waits"),
     "neu_einrichten_laeuft": ("Das Spiel hat sich geändert (Update oder DLC). Die Karte wird neu eingelesen …",
@@ -397,6 +399,8 @@ T = {
     "riskant": ('Was schon aufgedeckt ist, bleibt aufgedeckt. Zurück geht es nur über „Rückgängig“.', "What's already revealed stays revealed. The only way back is “Undo”."),
     "e_praefix": ("Name der Spielstände (beginnt mit)", "Save name (starts with)"),
     "e_praefix_i": ('Auch „Completionist A“, „Completionist 2“ usw. – jeder wird für sich behandelt.', 'Also “Completionist A”, “Completionist 2” etc. – each is handled on its own.'),
+    "e_unterstuetzen": ("Knopf „♥ Unterstützen“ oben anzeigen (im „?“ bleibt er immer)",
+                        "Show the “♥ Support” button at the top (it always stays in “?”)"),
     "e_ton": ("Ton bei neuen Städten und kompletten Ländern", "Sound for new cities and completed countries"),
     "e_autostart": ("Mit Windows starten", "Start with Windows"),
     "e_updates": ("Beim Start nach Updates suchen", "Check for updates at start"),

@@ -258,8 +258,8 @@ class EinstellungenTeil:
         ttk.Button(g, text=tr("e_farben_zurueck"), command=standard).pack(anchor="w", pady=(6, 0))
 
     def _einst_programm(self, g, pad):
-        """4. Autostart, Updates, Ton, Version."""
-        for k in ("autostart", "updates", "ton"):
+        """4. Autostart, Updates, Ton, Unterstützen-Knopf, Version."""
+        for k in ("autostart", "updates", "ton", "unterstuetzen"):
             v = tk.BooleanVar(value=autostart_aktiv() if (k == "autostart" and os.name == "nt")
                               else self.e.get(k, k != "autostart"))
 
@@ -271,6 +271,8 @@ class EinstellungenTeil:
                         self.e[k] = False
                         messagebox.showerror(tr("fehler"), tr("autostart_fehler"), parent=self.root)
                 self.speichern()
+                if k == "unterstuetzen":
+                    self.kofi_knopf_zeigen()
             ttk.Checkbutton(g, text=tr("e_" + k), variable=v, command=an).pack(**pad)
         z = ttk.Frame(g)
         z.pack(anchor="w", pady=(8, 0))

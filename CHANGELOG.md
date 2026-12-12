@@ -39,7 +39,8 @@ viele bei 99,9x % hängen, aus mehreren Gründen:
 - **Nicht mittendrin beenden:** Während die Karte eingelesen oder ein Update geladen wird, lässt sich Completionist
   nicht beenden. Schlägt das Einlesen fehl, kommt eine Meldung mit „Karte neu einlesen“ und „Einrichtung neu starten“.
 - **Autostart:** Klappt das Anlegen der Verknüpfung nicht, gibt es eine Meldung; Tipp zum Symbol hinter dem Pfeil.
-- **Hilfe (?)** zeigt die Version und einen Link zur Projektseite.
+- **Hilfe (?)** zeigt die Version, einen Link zur Projektseite und „♥ Completionist unterstützen“ (Ko-fi, freiwillig).
+- **♥ Unterstützen** oben neben „Melden“ führt zu Ko-fi (freiwillig); lässt sich in den Einstellungen ausblenden.
 - **Melden statt „Problem melden“:** Fehler, Wunsch, Hilfe/Frage oder Sonstiges, mit Pflicht-Beschreibung und Kennung
   (z. B. F261212-CXRPKA). Senden per E-Mail an completionist@kainzbach.com – ohne GitHub-Konto – oder über GitHub.
   Der Bericht enthält jetzt auch die Karten-Diagnose; bei Fehlern auf Wunsch den Spielstand.
@@ -83,7 +84,7 @@ without saving before loading.
 **Usage and look:** ZIP without installation; sound instead of Windows notifications; save selection shows the
 profile first; “Run setup again” can be cancelled on its first page; short “✓ Saved” / search feedback; no quitting
 while the map is read or an update downloads, and a clear message with retry if reading fails; autostart errors are
-reported; help shows the version and a link to the project page; “Report” for bugs, wishes, questions and other feedback by e-mail (no account) or GitHub, with a reference ID; “Delete everything” in five steps with optional uninstall; changing the name start asks first and lists the matching saves; while the map is read the window stays on the overview; Steam Cloud profiles named; flags reworked; new accent colours
+reported; help shows the version, a link to the project page and “♥ Support Completionist” (Ko-fi, voluntary); a “♥ Support” button next to “Report” can be hidden in the settings; “Report” for bugs, wishes, questions and other feedback by e-mail (no account) or GitHub, with a reference ID; “Delete everything” in five steps with optional uninstall; changing the name start asks first and lists the matching saves; while the map is read the window stays on the overview; Steam Cloud profiles named; flags reworked; new accent colours
 (lime, indigo, grey); new category colours with “Total”; mod names with special characters; rule changes logged.
 
 **Release and README:** setup and ZIP with checksums and build attestation, no longer pre-releases; new README

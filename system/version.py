@@ -22,6 +22,8 @@ ANZEIGE_VERSION = VERSION + (" (Test %s)" % BUILD if BUILD else "")
 REPO = "Kainzbach/completionist-ets2"
 
 
+KOFI = "https://ko-fi.com/kainzbach"
+
 STEAM_SPIELEN = "steam://rungameid/227300"
 
 

@@ -29,6 +29,9 @@ Spielordner (Steam, 227300) wird nie angefasst.
 - [ ] Einstellung ändern → oben rechts kurz „✓ Gespeichert“; Schritt Profile: „Erneut suchen“ → „Gesucht um …: n Profil(e)“
 - [ ] Während des Einlesens: Infobereich → Beenden → Hinweis „bitte warten“, Programm läuft weiter
 - [ ] „?“ zeigt Version und „Projektseite auf GitHub“ öffnet die Repo-Seite
+- [ ] „?“ → „♥ Completionist unterstützen“ öffnet ko-fi.com/kainzbach
+- [ ] Oben „♥ Unterstützen“ neben „Melden“ öffnet ko-fi.com/kainzbach
+- [ ] Einstellungen: Häkchen „Unterstützen-Knopf“ aus → Knopf sofort weg, nach Neustart weiter weg; an → wieder da (links von „Melden“)
 - [ ] Testbuild: „?“ zeigt „0.2.0 (Test xxxxxxx)“; Release-Build nur „0.2.0“
 - [ ] Namensanfang ändern → Fenster mit Erklärung und Trefferliste; „A“ oder „Auto“ → Warnung, Abbrechen ist vorausgewählt; Abbrechen → alter Name steht wieder im Feld
 - [ ] Während des Einlesens: nur Übersicht wählbar, Fenster bleibt flüssig; danach alle Reiter wieder frei
