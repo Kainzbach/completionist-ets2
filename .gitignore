@@ -17,3 +17,4 @@ extracted/
 temp/
 extractor.exe
 selbsttest.txt
+system/build_info.py
