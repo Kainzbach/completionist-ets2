@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
-"""Kleine Fenster: Was ist neu, Hilfe, Problem melden, Update."""
+"""Kleine Fenster: Was ist neu, Hilfe, Melden, Alles löschen, Update."""
 import logging, os, sys, threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from oberflaeche.helfer import fehler_text
-from system.bericht import issues_url, problembericht
-from system.pfade import oeffne_url, ordner_oeffnen, unterordner
+from system.bericht import ARTEN, MAIL, betreff, issues_url, mail_url, neue_kennung, problembericht
+from system.pfade import ablage_ordner, daten_ordner, datei_zeigen, ist_tragbar, oeffne_url, unterordner
 from system.updates import update_installieren, update_laden
-from system.version import VERSION, version_tupel
+from system.version import ANZEIGE_VERSION, REPO, VERSION, version_tupel
 from texte import neuigkeiten as neu
 from texte.texte import tr
 
@@ -18,7 +18,7 @@ log = logging.getLogger("completionist")
 
 
 class DialogeTeil:
-    """Kleine Fenster: Was ist neu, Hilfe, Problem melden, Update."""
+    """Kleine Fenster: Was ist neu, Hilfe, Melden, Alles löschen, Update."""
 
     def _neuigkeiten_vormerken(self):
         """Nach einem Update einmal zeigen, was seit der zuletzt benutzten Version neu ist."""
@@ -78,28 +78,184 @@ class DialogeTeil:
         f.pack(fill="both", expand=True)
         ttk.Label(f, text=tr("a2_titel"), style="Fett.TLabel").pack(anchor="w", pady=(0, 8))
         self._wozu_inhalt(f)
-        ttk.Button(f, text=tr("schliessen"), command=d.destroy).pack(anchor="e", pady=(8, 0))
+        z = ttk.Frame(f)
+        z.pack(fill="x", pady=(8, 0))
+        ttk.Label(z, text="Completionist %s" % ANZEIGE_VERSION, style="Klein.TLabel").pack(side="left")
+        ttk.Button(z, text=tr("projektseite"), command=lambda: oeffne_url("https://github.com/%s" % REPO)).pack(
+            side="left", padx=8)
+        ttk.Button(z, text=tr("schliessen"), command=d.destroy).pack(side="right")
 
-    def problem_melden(self):
+    def auswahl(self, titel, text, knoepfe, standard=None, breite=560):
+        """Kleines Fenster mit Text und eigenen Knoepfen [(Schluessel, Beschriftung)]; wartet und liefert den
+        Schluessel (None, wenn das Fenster geschlossen wurde). Knoepfe von links nach rechts in Leserichtung."""
+        d = self.dialog(titel)
+        erg = {"k": None}
+        f = ttk.Frame(d, padding=14)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=text, wraplength=breite, justify="left").pack(anchor="w")
+        z = ttk.Frame(f)
+        z.pack(fill="x", pady=(14, 0))
+
+        def wahl(k):
+            erg["k"] = k
+            d.destroy()
+        for k, beschriftung in reversed(knoepfe):
+            b = ttk.Button(z, text=beschriftung, command=lambda k=k: wahl(k))
+            b.pack(side="right", padx=(6, 0))
+            if k == standard:
+                b.focus_set()
+        d.grab_set()
+        self.root.wait_window(d)
+        return erg["k"]
+
+    def problem_melden(self, ziel=None, warten=False):
+        """Melden: Fehler, Wunsch, Hilfe/Frage oder Sonstiges. Erstellt die Bericht-ZIP mit Kennung und oeffnet
+        E-Mail oder GitHub. ziel: Ordner fuer die ZIP (Standard: Datenordner/berichte). warten: erst
+        zurueckkehren, wenn alles geschlossen ist (fuer den Loesch-Ablauf)."""
         d = self.dialog(tr("m_titel"))
         f = ttk.Frame(d, padding=12)
         f.pack(fill="both", expand=True)
-        ttk.Label(f, text=tr("m_text"), wraplength=520, justify="left").pack(anchor="w")
-
-        def los():
-            try:
-                p = problembericht(unterordner("berichte"))
-                log.info("Problembericht erstellt: %s", os.path.basename(p))
-                ordner_oeffnen(os.path.dirname(p))
-                oeffne_url(issues_url())
-                d.destroy()
-            except Exception as fehler:
-                log.exception("Problembericht")
-                messagebox.showerror(tr("fehler"), str(fehler), parent=d)
+        ttk.Label(f, text=tr("m_art"), style="Fett.TLabel").pack(anchor="w")
+        art = tk.StringVar(value="F")
         z = ttk.Frame(f)
-        z.pack(fill="x", pady=(10, 0))
-        ttk.Button(z, text=tr("abbrechen"), command=d.destroy).pack(side="right")
-        ttk.Button(z, text=tr("m_erstellen"), command=los).pack(side="right", padx=6)
+        z.pack(anchor="w", pady=(4, 0))
+        for a in ARTEN:
+            ttk.Radiobutton(z, text=tr("m_art_" + a), value=a, variable=art).pack(side="left", padx=(0, 12))
+        art_info = ttk.Label(f, text="", style="Klein.TLabel")
+        art_info.pack(anchor="w", pady=(2, 8))
+        frage = ttk.Label(f, text="", style="Fett.TLabel")
+        frage.pack(anchor="w")
+        feld = tk.Text(f, height=7, width=70, wrap="word", background=self.p.feld, foreground=self.p.text,
+                       insertbackground=self.p.text, relief="flat", highlightthickness=1,
+                       highlightbackground=self.p.linie, highlightcolor=self.p.akzent, font=("Segoe UI", 10))
+        feld.pack(fill="both", expand=True, pady=(4, 6))
+
+        # Spielstand des gewaehlten Completionist-Platzes und die letzten zwei Sicherungen
+        aktuell, sicherungen = None, []
+        try:
+            for k, _prof, o, _n in (self.waechter.plaetze_aktuell() if self.waechter else []):
+                if k == self.platz:
+                    aktuell = os.path.join(o, "game.sii")
+                    sicherungen = [pf for _z, pf, _m in self.waechter.sich.liste(k)][:2]
+        except Exception:
+            log.exception("Spielstand fuer Bericht")
+        groesse = sum(os.path.getsize(x) for x in [aktuell] + sicherungen if x and os.path.isfile(x))
+        mit_stand = tk.BooleanVar(value=True)
+        if aktuell:
+            ttk.Checkbutton(f, text=tr("m_spielstand", max(1, round(groesse / 1e6))),
+                            variable=mit_stand).pack(anchor="w")
+            ttk.Label(f, text=tr("m_spielstand_i"), style="Klein.TLabel").pack(anchor="w", padx=(24, 0))
+        ttk.Label(f, text=tr("m_bericht_info"), style="Klein.TLabel", wraplength=560,
+                  justify="left").pack(anchor="w", pady=(8, 0))
+
+        knoepfe = ttk.Frame(f)
+        knoepfe.pack(fill="x", pady=(10, 0))
+        k_mail = ttk.Button(knoepfe, text=tr("m_mail"), command=lambda: senden("mail"))
+        k_git = ttk.Button(knoepfe, text=tr("m_github"), command=lambda: senden("github"))
+        k_mail.pack(side="right")
+        k_git.pack(side="right", padx=6)
+        ttk.Button(knoepfe, text=tr("abbrechen"), command=d.destroy).pack(side="right")
+
+        def text():
+            return feld.get("1.0", "end").strip()
+
+        def pruefen(*_):
+            zustand = "normal" if len(text()) >= 15 else "disabled"
+            k_mail.configure(state=zustand)
+            k_git.configure(state=zustand)
+
+        def art_gewechselt(*_):
+            a = art.get()
+            art_info.configure(text=tr("m_info_" + a))
+            frage.configure(text=tr("m_frage_" + a))
+            mit_stand.set(a == "F")
+        art.trace_add("write", art_gewechselt)
+        feld.bind("<KeyRelease>", pruefen)
+        art_gewechselt()
+        pruefen()
+        feld.focus_set()
+
+        def senden(weg):
+            kennung = neue_kennung(art.get())
+            beschreibung = text()
+            try:
+                p = problembericht(ziel or unterordner("berichte"),
+                                   "Art: %s\n\n%s" % (tr("m_art_" + art.get()), beschreibung), kennung,
+                                   (aktuell, sicherungen) if (aktuell and mit_stand.get()) else None)
+            except Exception as fehler:
+                log.exception("Bericht")
+                messagebox.showerror(tr("fehler"), fehler_text(fehler), parent=d)
+                return
+            log.info("Meldung %s erstellt (%s)", kennung, weg)
+            d.destroy()
+            datei_zeigen(p)
+            b = betreff(kennung)
+            if weg == "mail":
+                oeffne_url(mail_url(b, beschreibung))
+            else:
+                oeffne_url(issues_url(b, beschreibung + "\n\n" + tr("m_github_anhang", os.path.basename(p))))
+            self.melden_fertig(weg, kennung, b, beschreibung, os.path.basename(p), warten)
+
+        if warten:
+            d.grab_set()
+            self.root.wait_window(d)
+            fertig = getattr(self, "_melden_fertig", None)
+            if fertig is not None and fertig.winfo_exists():
+                self.root.wait_window(fertig)
+
+    def melden_fertig(self, weg, kennung, b, beschreibung, zipname, warten=False):
+        """Hinweis nach dem Erstellen: wie die Mail aussehen soll, mit Kopier-Knoepfen."""
+        d = self.dialog(tr("m_fertig_titel"))
+        self._melden_fertig = d
+        f = ttk.Frame(d, padding=14)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=tr("m_fertig_" + weg), style="Fett.TLabel", wraplength=560,
+                  justify="left").pack(anchor="w", pady=(0, 8))
+        g = ttk.Frame(f)
+        g.pack(fill="x")
+
+        def kopieren(t, knopf):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(t)
+            knopf.configure(text="✓ " + tr("m_kopiert"))
+        zeilen = [("m_an", MAIL, True), ("m_betreff", b, True), ("m_textzeile", beschreibung, True),
+                  ("m_anhaengen", tr("m_anhang_wo", zipname), False)]
+        if weg == "github":
+            zeilen = [("m_anhaengen", tr("m_anhang_wo", zipname), False)]
+        for r, (k, wert, kopierbar) in enumerate(zeilen):
+            ttk.Label(g, text=tr(k), style="Fett.TLabel").grid(row=r, column=0, sticky="nw", padx=(0, 8), pady=2)
+            kurz = wert if len(wert) < 70 else wert[:67].replace("\n", " ") + " …"
+            ttk.Label(g, text=kurz.replace("\n", " "), wraplength=420, justify="left").grid(
+                row=r, column=1, sticky="w", pady=2)
+            if kopierbar:
+                kn = ttk.Button(g, text=tr("m_kopieren"))
+                kn.configure(command=lambda t=wert, kn=kn: kopieren(t, kn))
+                kn.grid(row=r, column=2, sticky="e", padx=(8, 0), pady=2)
+        ttk.Label(f, text=tr("m_kennung", kennung), style="Klein.TLabel").pack(anchor="w", pady=(10, 0))
+        ttk.Button(f, text=tr("m_fertig"), command=d.destroy).pack(anchor="e", pady=(10, 0))
+        if warten:
+            d.grab_set()
+
+    def loeschen_ablauf(self):
+        """Alles loeschen in fuenf Schritten: zwei Warnungen, Rueckmeldung, Auswahl, Abschied.
+        Liefert None (abgebrochen), "daten" oder "alles"."""
+        if self.auswahl(tr("e_loeschen"), tr("l_warnung1", daten_ordner()),
+                        [("weiter", tr("weiter")), ("ab", tr("abbrechen"))], "ab") != "weiter":
+            return None
+        if self.auswahl(tr("e_loeschen"), tr("l_warnung2"),
+                        [("weiter", tr("weiter")), ("ab", tr("abbrechen"))], "ab") != "weiter":
+            return None
+        if self.auswahl(tr("e_loeschen"), tr("l_rueckmeldung"),
+                        [("melden", tr("l_melden")), ("weiter", tr("l_ueberspringen"))], "weiter") == "melden":
+            self.problem_melden(ziel=ablage_ordner(), warten=True)
+        if ist_tragbar():
+            k = self.auswahl(tr("e_loeschen"), tr("l_auswahl_zip"),
+                             [("daten", tr("l_nur_daten")), ("ab", tr("abbrechen"))], "ab")
+        else:
+            k = self.auswahl(tr("e_loeschen"), tr("l_auswahl"),
+                             [("daten", tr("l_nur_daten")), ("alles", tr("l_alles")), ("ab", tr("abbrechen"))],
+                             "ab")
+        return k if k in ("daten", "alles") else None
 
     def update_dialog(self):
         info = self.update_info
@@ -107,6 +263,16 @@ class DialogeTeil:
         f = ttk.Frame(d, padding=12)
         f.pack(fill="both", expand=True)
         ttk.Label(f, text=tr("upd_da", info["version"]), style="Fett.TLabel").pack(anchor="w", pady=(0, 6))
+        if ist_tragbar():
+            # ZIP-Fassung: nichts installieren, nur zur Download-Seite schicken
+            ttk.Label(f, text=tr("upd_tragbar"), wraplength=560, justify="left").pack(anchor="w", pady=(0, 8))
+            z = ttk.Frame(f)
+            z.pack(fill="x", pady=(6, 0))
+            ttk.Button(z, text=tr("abbrechen"), command=d.destroy).pack(side="right")
+            ttk.Button(z, text=tr("upd_seite"), command=lambda: (oeffne_url(info.get("seite") or
+                                                                           "https://github.com/%s/releases" % REPO),
+                                                                d.destroy())).pack(side="right", padx=6)
+            return
         ttk.Label(f, text=tr("upd_info"), wraplength=560, justify="left").pack(anchor="w", pady=(0, 8))
         self._windows_hinweis(f, info.get("sha256"))
         status = ttk.Label(f, text="")
@@ -120,6 +286,7 @@ class DialogeTeil:
                 return
             status.configure(text=tr("upd_laedt"), foreground=self.p.text)
             k.configure(state="disabled")
+            self.update_laeuft = True
 
             def arbeit():
                 try:
@@ -134,6 +301,7 @@ class DialogeTeil:
                 except Exception as fehler:
                     log.exception("Update")
                     m = fehler_text(fehler)
+                    self.update_laeuft = False
                     self.q.put({"typ": "ui", "f": lambda: (status.configure(text=tr("upd_fehler", m),
                                                                             foreground=self.p.fehler),
                                                            k.configure(state="normal"))})

@@ -4,8 +4,9 @@
 """Einrichtungs-Assistent (9 Schritte)."""
 import logging, os, threading, time
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
+from kern.kartenindex import _sicht_cache
 from kern.waechter import finde_plaetze, liste_spielstaende, vorschau
 from oberflaeche import aussehen
 from oberflaeche.helfer import Rollrahmen, fehler_text, zeit_text
@@ -13,7 +14,7 @@ from spiel.spielstand import profil_anzeigename
 from system.autostart import autostart_setzen
 from system.extractor import EXTRACTOR_SEITE, PLATZ_BENOETIGT, einrichten, finde_extractor, lade_extractor
 from system.pfade import daten_ordner, oeffne_url
-from system.spielsuche import finde_profile, finde_spielordner, freier_platz, gibt_cloud_profile, index_passt, pruefe_spielordner, unterordner_korrigieren
+from system.spielsuche import finde_cloud_profile, finde_profile, finde_spielordner, freier_platz, index_passt, pruefe_spielordner, unterordner_korrigieren
 from system.updates import virustotal_url
 from system.version import REPO
 from texte import texte as tx
@@ -45,11 +46,19 @@ class AssistentTeil:
         self.a_zurueck = ttk.Button(unten, text=tr("zurueck"), command=lambda: self.assistent(schritt - 1))
         if schritt > 1:
             self.a_zurueck.pack(side="left")
+        if self.e.get("eingerichtet") and schritt == 1:
+            # neu gestartete Einrichtung: nur auf der ersten Seite zurück ohne Änderungen (nicht mitten im Einlesen)
+            ttk.Button(unten, text=tr("abbrechen"), command=self._a_abbrechen).pack(side="left", padx=6)
         self.a_weiter = ttk.Button(unten, text=tr("fertig") if schritt == SCHRITTE else tr("weiter"),
                                    command=self._a_weiter)
         self.a_weiter.pack(side="right")
         self.a_nach = None
         getattr(self, "_a%d" % schritt)(self.a_inhalt)
+
+    def _a_abbrechen(self):
+        self.pausiert = False
+        log.info("Einrichtung abgebrochen, zurueck zum Hauptfenster")
+        self.hauptfenster()
 
     def _a_ok(self, ok):
         self.a_weiter.configure(state="normal" if ok else "disabled")
@@ -92,7 +101,7 @@ class AssistentTeil:
         z = ttk.Frame(f)
         z.pack(anchor="w")
         modus = tk.StringVar(value=self.e.get("modus", "hell"))
-        akzent = tk.StringVar(value=self.e.get("akzent", "standard"))
+        akzent = tk.StringVar(value=self.e.get("akzent", "blau"))
 
         def aussehen_setzen():
             self.e["modus"], self.e["akzent"] = modus.get(), akzent.get()
@@ -109,7 +118,7 @@ class AssistentTeil:
         for i, a in enumerate(aussehen.AKZENTE):
             c = aussehen.AKZENT_FARBEN[a][1 if self.p.dunkel else 0]
             zelle = tk.Frame(farben, background=self.p.bg)
-            zelle.grid(row=i // 5, column=i % 5, sticky="w", padx=(0, 14), pady=2)
+            zelle.grid(row=i // 6, column=i % 6, sticky="w", padx=(0, 14), pady=2)
             tk.Label(zelle, text="●", foreground=c, background=self.p.bg, font=("Segoe UI", 12)).pack(side="left")
             ttk.Radiobutton(zelle, text=tr("akzent_" + a), value=a, variable=akzent,
                             command=aussehen_setzen).pack(side="left")
@@ -196,12 +205,22 @@ class AssistentTeil:
                 ttk.Label(liste, text=tr("a4_keine"), foreground=self.p.fehler).pack(anchor="w")
             for p, name, pid in prof:
                 ttk.Label(liste, text="•  %s (%s)" % (name, pid)).pack(anchor="w")
-            hinweis.configure(text=tr("a4_cloud_gefunden") if gibt_cloud_profile() else "")
+            cloud = finde_cloud_profile()
+            hinweis.configure(text=tr("a4_cloud_gefunden", "\n".join("•  %s (%s)" % c for c in cloud))
+                              if cloud else "")
         fuellen()
         hinweis.pack(anchor="w", pady=(6, 0))
         ttk.Separator(f).pack(fill="x", pady=8)
         self._text(f, tr("a4_cloud"), style="Klein.TLabel")
-        ttk.Button(f, text=tr("erneut_suchen"), command=fuellen).pack(anchor="w")
+        z = ttk.Frame(f)
+        z.pack(anchor="w")
+        bestaetigt = ttk.Label(z, text="")
+
+        def neu_suchen():
+            fuellen()
+            self.bestaetigen(bestaetigt, tr("profile_gesucht", time.strftime("%H:%M"), len(finde_profile())), 4000)
+        ttk.Button(z, text=tr("erneut_suchen"), command=neu_suchen).pack(side="left")
+        bestaetigt.pack(side="left", padx=8)
 
     # 5 Extractor
     def _a5(self, f):
@@ -297,7 +316,8 @@ class AssistentTeil:
         self.einlesen_laeuft = True
 
         def fs(anteil, info):
-            self.q.put({"typ": "ui", "f": lambda: self._a6_fs(anteil, info)})
+            if self.fortschritt_gedrosselt(anteil):
+                self.q.put({"typ": "ui", "f": lambda: self._a6_fs(anteil, info)})
 
         def arbeit():
             try:
@@ -306,6 +326,13 @@ class AssistentTeil:
                 def ok():
                     self.index = idx
                     self.einlesen_laeuft = False
+                    self.status_anzeige()
+                    if not (getattr(self, "a6_balken", None) and self.a6_balken.winfo_exists()):
+                        # Einrichtungsseite gibt es nicht mehr: Ergebnis trotzdem übernehmen
+                        _sicht_cache.clear()
+                        self.waechter_starten()
+                        self.hauptfenster()
+                        return
                     self.a6_balken["value"] = 1000
                     self._a6_fertig_text()
                     self.a_zurueck.configure(state="normal")
@@ -317,6 +344,10 @@ class AssistentTeil:
 
                 def schlecht():
                     self.einlesen_laeuft = False
+                    self.status_anzeige()
+                    if not (getattr(self, "a6_status", None) and self.a6_status.winfo_exists()):
+                        self.einlesen_fehlgeschlagen(m)
+                        return
                     self.a6_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
                     self.a6_knopf.configure(state="normal")
                     self.a_zurueck.configure(state="normal")
@@ -336,9 +367,10 @@ class AssistentTeil:
         z.pack(anchor="w", pady=8)
 
         def setzen(an):
+            if os.name == "nt" and not autostart_setzen(an) and an:
+                messagebox.showerror(tr("fehler"), tr("autostart_fehler"), parent=self.root)
+                an = False
             self.e["autostart"] = an
-            if os.name == "nt":
-                autostart_setzen(an)
             self.speichern()
             self.assistent(8)
         ttk.Button(z, text=tr("ja"), command=lambda: setzen(True)).pack(side="left")

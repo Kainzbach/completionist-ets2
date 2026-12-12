@@ -51,8 +51,8 @@ T = {
         "Trophäen fotografiert, alle Aussichtspunkte (Videos) angesehen, alle Händler und Agenturen "
         "(Fragezeichen) entdeckt und in der Hauptstadt eine große Garage. Gibt es die Hauptstadt im Spiel "
         "nicht (Türkei, Russland), entfällt die Garage dort.\n"
-        "• Versteckte Straßen werden dabei mit aufgedeckt. Wer jede davon selbst fahren will, stellt das in "
-        "den Einstellungen ein.\n\n"
+        "• Für versteckte Straßen entscheidest du selbst in den Einstellungen: mit dem Land aufdecken oder "
+        "jede selbst fahren.\n\n"
         "Geändert wird nur die Karte in deinem Spielstand – sonst nichts: kein Geld, keine Erfahrung, "
         "keine Aufträge. Und nur in Spielständen, die „Completionist“ heißen. Alle anderen Spielstände und "
         "die Autosaves fasst das Programm nie an.\n\n"
@@ -67,8 +67,8 @@ T = {
         "all trophies, watched all viewpoints (videos), discovered all dealers and agencies (question marks) "
         "and bought a large garage in the capital. If the capital isn't in the game (Turkey, Russia), the "
         "garage doesn't apply there.\n"
-        "• Hidden roads are revealed along with it. If you want to drive every one of them yourself, you can "
-        "set that in the settings.\n\n"
+        "• For hidden roads you decide in the settings: reveal them with the country or drive each one "
+        "yourself.\n\n"
         "Only the map in your save is changed – nothing else: no money, no XP, no jobs. And only in saves "
         "called “Completionist”. The program never touches any other save or the autosaves.\n\n"
         "Good to know: revealing can unlock the Steam achievements “I am a GPS” (60 %) and “Pathfinder” "
@@ -127,8 +127,10 @@ T = {
         "1. In the game: Profile → Edit profile → untick “Use Steam Cloud”.\n"
         "2. In Steam: right-click ETS2 → Properties → turn off Steam Cloud.\n"
         "Then “Search again”."),
-    "a4_cloud_gefunden": ("Es gibt Profile in der Steam Cloud – die sieht Completionist nicht.",
-                          "There are profiles in the Steam Cloud – Completionist can't see those."),
+    "a4_cloud_gefunden": ("Diese Profile liegen in der Steam Cloud und werden deshalb nicht bearbeitet. "
+                          "Stell sie wie unten beschrieben auf lokal um:\n{}",
+                          "These profiles are in the Steam Cloud and are therefore not edited. "
+                          "Switch them to local as described below:\n{}"),
     "erneut_suchen": ("Erneut suchen", "Search again"),
 
     "a5_titel": ("Entpack-Werkzeug", "Unpacking tool"),
@@ -171,11 +173,13 @@ T = {
     "a7_titel": ("Autostart", "Autostart"),
     "a7_text": (
         "Soll Completionist mit Windows starten? Dann läuft es unauffällig im Hintergrund (Symbol unten "
-        "rechts) und ist immer bereit, wenn du spielst.\n\n"
+        "rechts) und ist immer bereit, wenn du spielst. Tipp: Versteckt Windows das Symbol hinter dem Pfeil „^“, "
+        "zieh es mit der Maus in die Leiste, dann bleibt es sichtbar.\n\n"
         "⚠ Ohne Autostart musst du Completionist vor dem Spielen selbst öffnen. Sonst wird erst beim "
         "nächsten Öffnen nachgeholt, was du inzwischen gespeichert hast.",
         "Should Completionist start with Windows? It then runs quietly in the background (icon at the "
-        "bottom right) and is always ready when you play.\n\n"
+        "bottom right) and is always ready when you play. Tip: if Windows hides the icon behind the “^” arrow, "
+        "drag it onto the taskbar so it stays visible.\n\n"
         "⚠ Without autostart you have to open Completionist yourself before playing. Otherwise what you "
         "saved in the meantime is only caught up the next time you open it."),
 
@@ -235,7 +239,7 @@ T = {
     "pausiert": ("Pausiert", "Paused"),
     "pause": ("Pausieren", "Pause"), "fortsetzen": ("Fortsetzen", "Resume"),
     "hilfe": ("?", "?"),
-    "problem": ("Problem melden", "Report a problem"),
+    "problem": ("Melden", "Report"),
     "tab_uebersicht": ("Übersicht", "Overview"), "tab_fehlt": ('Was fehlt', "What's missing"),
     "tab_protokoll": ("Protokoll", "Log"), "tab_einst": ("Einstellungen", "Settings"),
     "platz": ("Spielstand:", "Save:"),
@@ -251,7 +255,7 @@ T = {
     "neu_laden": ("Lade den Spielstand im Spiel neu, um die Änderungen zu sehen.",
                   "Reload the save in the game to see the changes."),
     "k_stadt": ("Neue Stadt", "New city"), "k_staedte": ("Neue Städte", "New cities"),
-    "k_land": ("Land komplett", "Country complete"),
+    "k_land": ("Land komplett", "Country complete"), "k_gesamt": ("Gesamt", "Total"),
     "k_video": ("Video", "Video"), "k_videos": ("Videos", "Videos"),
     "k_frage": ("Fragezeichen", "Question mark"), "k_fragen": ("Fragezeichen", "Question marks"),
     "k_trophaee": ("Trophäe", "Trophy"), "k_trophaeen": ("Trophäen", "Trophies"),
@@ -278,6 +282,35 @@ T = {
                        "geht es von selbst weiter.",
                        "New version: the map is read once more. This takes a few minutes, then it carries on by "
                        "itself."),
+    "beschaeftigt": ("Completionist liest gerade die Karte ein oder lädt ein Update. Bitte warte, bis das fertig ist, "
+                     "dann kannst du beenden.",
+                     "Completionist is reading the map or downloading an update. Please wait until it's done, then "
+                     "you can quit."),
+    "gespeichert": ("Gespeichert", "Saved"),
+    "profile_gesucht": ("Gesucht um {}: {} Profil(e) gefunden", "Searched at {}: {} profile(s) found"),
+    "einlesen_fehlgeschlagen": ("Die Karte konnte nicht eingelesen werden:\n{}\n\nBis das klappt, deckt Completionist "
+                                "nichts auf. Versuch es erneut oder starte die Einrichtung neu.",
+                                "The map couldn't be read:\n{}\n\nUntil that works, Completionist reveals nothing. "
+                                "Try again or run setup again."),
+    "autostart_fehler": ("Die Verknüpfung für den Autostart konnte nicht angelegt werden. Completionist startet "
+                         "deshalb nicht mit Windows. Details stehen im Protokoll.",
+                         "The autostart shortcut couldn't be created, so Completionist won't start with Windows. "
+                         "Details are in the log."),
+    "praefix_frage": ("Namensanfang von „{0}“ auf „{1}“ ändern?\n\n"
+                      "Ab dann bearbeitet Completionist nur noch Spielstände, deren Name mit „{1}“ anfängt. "
+                      "Spielstände mit dem alten Namen bleiben, wie sie sind, und werden nicht mehr angefasst.\n\n"
+                      "Der neue Name trifft {2} Spielstand/Spielstände:",
+                      "Change the name start from “{0}” to “{1}”?\n\n"
+                      "From then on Completionist only edits saves whose name starts with “{1}”. Saves with the old "
+                      "name stay as they are and aren't touched any more.\n\nThe new name matches {2} save(s):"),
+    "praefix_keine": ("(noch keiner – leg im Spiel einen Spielstand mit diesem Namen an)",
+                      "(none yet – create a save with this name in the game)"),
+    "praefix_warnung": ("Achtung: Dieser Name ist sehr kurz oder trifft Autosaves bzw. viele Spielstände. Alle "
+                        "Treffer würden bearbeitet (mit Sicherung). Sicher?",
+                        "Careful: this name is very short or matches autosaves or many saves. All matches would be "
+                        "edited (with a backup). Are you sure?"),
+    "projektseite": ("Projektseite auf GitHub", "Project page on GitHub"),
+    "einlesen_status": ("Karte wird eingelesen ({} %) – Aufdecken wartet", "Reading the map ({} %) – revealing waits"),
     "neu_einrichten_laeuft": ("Das Spiel hat sich geändert (Update oder DLC). Die Karte wird neu eingelesen …",
                               "The game has changed (update or DLC). Reading the map again …"),
 
@@ -298,8 +331,8 @@ T = {
     "verlauf_leer": ("Noch nichts aufgedeckt.", "Nothing revealed yet."),
     "u_titel": ("Rückgängig", "Undo"),
     "u_frage": ('Einen früheren Stand zurückholen?', 'Restore an earlier state?'),
-    "u_text": ('Wähle einen Stand. Der jetzige wird vorher gesichert.\nDanach im Spiel „{}“ neu laden.', 'Choose a state. The current one is backed up first.\nThen reload “{}” in the game.'),
-    "u_sp_zeit": ("Zeitpunkt", "Time"), "u_sp_stand": ("Stand in der Sicherung", "State in the backup"),
+    "u_text": ('Wähle einen Stand. Der jetzige wird vorher gesichert.\nDanach im Spiel ins Hauptmenü gehen, ohne zu speichern, und „{}“ laden.', 'Choose a state. The current one is backed up first.\nThen go to the main menu in the game without saving, and load “{}”.'),
+    "u_sp_zeit": ("Zeitpunkt", "Time"), "u_sp_stand": ("Stand (nach den Regeln von damals)", "State (under the rules at the time)"),
     "u_sp_danach": ("Danach passiert", "What happened next"),
     "u_stand": ("{} Städte · {} Fotos · {}", "{} cities · {} photos · {}"),
     "u_land1": ("1 Land komplett", "1 country complete"),
@@ -309,7 +342,7 @@ T = {
     "neu_titel": ("Was ist neu", "What's new"),
     "neu_seit": ("Seit deiner letzten Version hat sich das geändert:", "Here's what changed since your last version:"),
     "neu_alle": ("Alle Versionen im Überblick:", "All versions at a glance:"),
-    "u_ok": ("Zurückgeholt. Lade „{}“ im Spiel neu.", "Restored. Reload “{}” in the game."),
+    "u_ok": ("Zurückgeholt. Geh im Spiel ins Hauptmenü, ohne zu speichern, und lade „{}“.", "Restored. Go to the main menu in the game without saving, and load “{}”."),
     "u_pause": ('Beim nächsten Speichern deckt Completionist wieder auf, was die Regeln erlauben. Jetzt pausieren?', 'On the next save Completionist reveals again what the rules allow. Pause now?'),
     "heute": ("Heute", "Today"), "gestern": ("Gestern", "Yesterday"),
 
@@ -348,10 +381,11 @@ T = {
     "e_darstellung": ("Darstellung", "Appearance"),
     "e_modus": ("Modus", "Mode"), "e_akzent": ("Akzentfarbe", "Accent colour"),
     "modus_hell": ("Hell", "Light"), "modus_dunkel": ("Dunkel", "Dark"),
-    "akzent_standard": ("Standard", "Default"), "akzent_gruen": ("Grün", "Green"), "akzent_blau": ("Blau", "Blue"),
+    "akzent_gruen": ("Grün", "Green"), "akzent_blau": ("Blau", "Blue"),
     "akzent_lila": ("Lila", "Purple"), "akzent_rot": ("Rot", "Red"),
     "akzent_orange": ("Orange", "Orange"), "akzent_tuerkis": ("Türkis", "Turquoise"),
     "akzent_pink": ("Pink", "Pink"), "akzent_gelb": ("Gelb", "Yellow"),
+    "akzent_lime": ("Lime", "Lime"), "akzent_indigo": ("Indigo", "Indigo"), "akzent_grau": ("Grau", "Grey"),
     "e_balken": ("Balkenfarbe", "Bar colour"),
     "e_flaggen": ("Flaggenfarben in der Länder-Tabelle", "Flag colours in the country table"),
     "balken_kategorie": ("wie die Kategorie", "like the category"),
@@ -363,14 +397,12 @@ T = {
     "riskant": ('Was schon aufgedeckt ist, bleibt aufgedeckt. Zurück geht es nur über „Rückgängig“.', "What's already revealed stays revealed. The only way back is “Undo”."),
     "e_praefix": ("Name der Spielstände (beginnt mit)", "Save name (starts with)"),
     "e_praefix_i": ('Auch „Completionist A“, „Completionist 2“ usw. – jeder wird für sich behandelt.', 'Also “Completionist A”, “Completionist 2” etc. – each is handled on its own.'),
-    "e_ton": ("Ton beim Aufdecken", "Sound when revealing"),
-    "e_benachrichtigung": ("Windows-Benachrichtigung", "Windows notification"),
+    "e_ton": ("Ton bei neuen Städten und kompletten Ländern", "Sound for new cities and completed countries"),
     "e_autostart": ("Mit Windows starten", "Start with Windows"),
     "e_updates": ("Beim Start nach Updates suchen", "Check for updates at start"),
     "e_farben": ("Farben der Kategorien", "Category colours"),
     "e_farben_zurueck": ("Standardfarben", "Default colours"),
     "e_spiel": ("Spiel und Spielstände", "Game and saves"),
-    "e_benachrichtigungen": ("Benachrichtigungen", "Notifications"),
     "e_programm": ("Programm", "Program"),
     "e_dlc_fehlt_i": ("Länder aus fehlenden DLCs kennt Completionist nicht. Nach dem Kauf: „Karte neu einlesen“.",
                       "Completionist doesn't know countries from missing DLCs. After buying: “Read map again”."),
@@ -382,16 +414,15 @@ T = {
     "e_daten": ("Daten", "Data"),
     "e_daten_ordner": ("Datenordner öffnen", "Open data folder"),
     "e_loeschen": ("Alles löschen …", "Delete everything …"),
-    "e_loeschen_frage": (
-        "Wirklich alles löschen? Entfernt werden der Ordner\n{}\n(Einstellungen, Karten-Übersicht, "
-        "Sicherungen, Protokolle) und der Autostart. Deine Spielstände bleiben, wie sie sind.\n"
-        "Completionist beendet sich danach. Das Programm selbst deinstallierst du über "
-        "Windows-Einstellungen → Apps.",
-        "Really delete everything? This removes the folder\n{}\n(settings, map summary, backups, logs) and "
-        "the autostart. Your saves stay as they are.\nCompletionist closes afterwards. To uninstall the "
-        "program itself, use Windows Settings → Apps."),
     "e_version": ('Version {} · Lizenz GPL v3 · keine Telemetrie', 'Version {} · licence GPL v3 · no telemetry'),
     "upd_jetzt": ("Jetzt aktualisieren", "Update now"),
+    "upd_tragbar": ("Du benutzt die ZIP-Fassung ohne Installation. Lade die neue ZIP von der Download-Seite, "
+                    "entpacke sie und ersetze damit den alten Ordner. Deine Einstellungen und Sicherungen bleiben, "
+                    "sie liegen nicht im Programmordner.",
+                    "You're using the ZIP version without installation. Download the new ZIP from the download "
+                    "page, unpack it and replace the old folder with it. Your settings and backups stay, they "
+                    "aren't stored in the program folder."),
+    "upd_seite": ("Download-Seite öffnen", "Open download page"),
     "upd_laedt": ("Update wird geladen …", "Downloading update …"),
     "upd_fehler": ("Update fehlgeschlagen: {}", "Update failed: {}"),
     "upd_nur_exe": ("Updates gehen nur mit der installierten Fassung.",
@@ -400,31 +431,101 @@ T = {
                  "sich dann kurz, wird aktualisiert und startet von selbst neu. Deine Einstellungen bleiben.",
                  "The installer of the new version is downloaded and checked. Completionist then closes "
                  "briefly, is updated and restarts by itself. Your settings are kept."),
-    "m_titel": ("Problem melden", "Report a problem"),
-    "m_text": (
-        "Es wird eine ZIP-Datei mit den Protokollen und Einstellungen erstellt – ohne Spielstände. Dein "
-        "Benutzername und deine Profilnamen werden darin unkenntlich gemacht.\n"
-        "Danach öffnet sich die GitHub-Seite für Fehlermeldungen. Beschreib dort kurz, was passiert ist, und "
-        "häng die ZIP-Datei an.",
-        "A ZIP file with the logs and settings is created – without saves. Your user name and profile names "
-        "are anonymised.\nThen the GitHub issues page opens. Briefly describe what happened and attach the "
-        "ZIP file."),
-    "m_erstellen": ("ZIP erstellen und GitHub öffnen", "Create ZIP and open GitHub"),
+    "m_titel": ("Melden", "Report"),
+    "m_art": ("Was möchtest du melden?", "What would you like to report?"),
+    "m_art_F": ("Fehler", "Bug"), "m_art_W": ("Wunsch", "Wish"), "m_art_H": ("Hilfe / Frage", "Help / question"),
+    "m_art_S": ("Sonstiges", "Other"),
+    "m_info_F": ("Etwas funktioniert nicht oder sieht falsch aus.", "Something doesn't work or looks wrong."),
+    "m_info_W": ("Eine Idee, was Completionist noch können sollte.", "An idea for what Completionist should do."),
+    "m_info_H": ("Du kommst nicht weiter oder willst wissen, ob etwas normal ist.",
+                 "You're stuck or want to know whether something is normal."),
+    "m_info_S": ("Lob, Rückmeldung oder alles andere.", "Praise, feedback or anything else."),
+    "m_frage_F": ("Was hast du gemacht? Was ist passiert? Was hättest du erwartet?",
+                  "What did you do? What happened? What did you expect?"),
+    "m_frage_W": ("Was soll Completionist können? Wofür brauchst du das?",
+                  "What should Completionist be able to do? What do you need it for?"),
+    "m_frage_H": ("Wobei kommst du nicht weiter?", "Where are you stuck?"),
+    "m_frage_S": ("Was möchtest du sagen?", "What would you like to say?"),
+    "m_spielstand": ("Spielstand mitschicken – hilft sehr bei der Fehlersuche (ca. {} MB)",
+                     "Include the save – helps a lot when looking for bugs (approx. {} MB)"),
+    "m_spielstand_i": ("Enthält nur Spieldaten: Karte, Fortschritt und deinen Profilnamen aus ETS2.",
+                       "Only game data: map, progress and your ETS2 profile name."),
+    "m_bericht_info": ("Completionist legt einen Bericht als ZIP bei: Protokolle der letzten 7 Tage, Einstellungen, "
+                       "Systemangaben und Karten-Diagnose. Dein Windows-Benutzername wird darin unkenntlich gemacht.",
+                       "Completionist adds a report as a ZIP: logs of the last 7 days, settings, system details and "
+                       "the map diagnosis. Your Windows user name is anonymised."),
+    "m_mail": ("Per E-Mail senden", "Send by e-mail"),
+    "m_github": ("Auf GitHub melden (Konto nötig)", "Report on GitHub (account needed)"),
+    "m_github_anhang": ("Bericht: bitte die Datei {} hier hineinziehen.", "Report: please drag the file {} in here."),
+    "m_fertig_titel": ("Fast fertig", "Almost done"),
+    "m_fertig_mail": ("Fast fertig! So soll deine Mail aussehen. Öffnet sich kein Mailprogramm, schreib sie einfach "
+                      "im Browser:",
+                      "Almost done! This is what your e-mail should look like. If no mail program opens, just write "
+                      "it in your browser:"),
+    "m_fertig_github": ("Fast fertig! Zieh die markierte ZIP-Datei in das Textfeld auf GitHub und sende die Meldung ab.",
+                        "Almost done! Drag the highlighted ZIP file into the text box on GitHub and submit."),
+    "m_an": ("An:", "To:"), "m_betreff": ("Betreff:", "Subject:"), "m_textzeile": ("Text:", "Text:"),
+    "m_anhaengen": ("Anhängen:", "Attach:"),
+    "m_anhang_wo": ("{} (im geöffneten Ordner markiert)", "{} (highlighted in the opened folder)"),
+    "m_kopieren": ("Kopieren", "Copy"), "m_kopiert": ("Kopiert", "Copied"),
+    "m_kennung": ("Deine Kennung: {}", "Your reference: {}"), "m_fertig": ("Fertig", "Done"),
+    "l_warnung1": ("Alle Completionist-Daten löschen?\n\nGelöscht werden nur die Daten von Completionist: "
+                   "Einstellungen, Sicherungen, Kartenübersicht und Protokolle (Ordner {}) sowie der Autostart.\n\n"
+                   "In Euro Truck Simulator 2 wird nichts gelöscht und nichts verändert. Deine Spielstände bleiben "
+                   "genau so, wie sie sind – auch mit allem, was Completionist dort schon aufgedeckt hat.",
+                   "Delete all Completionist data?\n\nOnly Completionist's own data is deleted: settings, backups, "
+                   "map summary and logs (folder {}) and the autostart.\n\nNothing is deleted or changed in Euro "
+                   "Truck Simulator 2. Your saves stay exactly as they are – including everything Completionist "
+                   "has already revealed there."),
+    "l_warnung2": ("Bist du sicher? Mit den Sicherungen geht auch „Rückgängig“ verloren. Danach lässt sich nichts "
+                   "mehr zurückholen.",
+                   "Are you sure? With the backups, “Undo” is gone too. Nothing can be restored afterwards."),
+    "l_rueckmeldung": ("Schade, dass du gehst. Hattest du ein Problem, oder hat dir etwas gefehlt? Eine kurze "
+                       "Meldung hilft, Completionist besser zu machen.",
+                       "Sorry to see you go. Did you have a problem, or was something missing? A short report helps "
+                       "make Completionist better."),
+    "l_melden": ("Problem melden", "Report a problem"), "l_ueberspringen": ("Überspringen", "Skip"),
+    "l_auswahl": ("Was soll gelöscht werden?\n\n„Nur Daten löschen“: Completionist bleibt installiert und startet "
+                  "beim nächsten Mal wie neu.\n„Daten und Programm löschen“: danach öffnet sich die "
+                  "Windows-Deinstallation für Completionist.",
+                  "What should be deleted?\n\n“Delete data only”: Completionist stays installed and starts fresh next "
+                  "time.\n“Delete data and program”: the Windows uninstaller for Completionist opens afterwards."),
+    "l_auswahl_zip": ("Die Daten werden gelöscht. Weil du die ZIP-Fassung benutzt, löschst du das Programm danach "
+                      "einfach selbst: Der Programmordner öffnet sich, du kannst ihn dann in den Papierkorb ziehen.",
+                      "The data will be deleted. Since you use the ZIP version, you delete the program yourself "
+                      "afterwards: the program folder opens and you can move it to the recycle bin."),
+    "l_nur_daten": ("Nur Daten löschen", "Delete data only"), "l_alles": ("Daten und Programm löschen",
+                                                                       "Delete data and program"),
+    "l_tschuess_titel": ("Tschüss", "Goodbye"),
+    "l_tschuess_daten": ("Alles gelöscht. Danke, dass du Completionist ausprobiert hast – gute Fahrt!",
+                         "Everything deleted. Thanks for trying Completionist – drive safe!"),
+    "l_tschuess_alles": ("Alles gelöscht. Danke, dass du Completionist ausprobiert hast – gute Fahrt!\n\n"
+                         "Gleich öffnet sich die Deinstallation.",
+                         "Everything deleted. Thanks for trying Completionist – drive safe!\n\nThe uninstaller "
+                         "opens next."),
+    "l_tschuess_zip": ("Alles gelöscht. Danke, dass du Completionist ausprobiert hast – gute Fahrt!\n\n"
+                       "Gleich öffnet sich der Programmordner, den kannst du jetzt löschen.",
+                       "Everything deleted. Thanks for trying Completionist – drive safe!\n\nThe program folder "
+                       "opens next; you can delete it now."),
+    "l_deinst_fehler": ("Die Deinstallation ließ sich nicht starten. Entferne Completionist über Windows-Einstellungen "
+                        "→ Apps.", "The uninstaller couldn't be started. Remove Completionist via Windows Settings "
+                        "→ Apps."),
     "tray_oeffnen": ("Öffnen", "Open"), "tray_beenden": ("Beenden", "Quit"),
     "noti_titel": ("Completionist", "Completionist"),
-    "noti_stadt": ("Aufgedeckt: {} – Spielstand neu laden", "Revealed: {} – reload the save"),
-    "noti_land": ("Land komplett: {} – Spielstand neu laden", "Country complete: {} – reload the save"),
     "im_hintergrund": ("Completionist läuft im Hintergrund weiter (Symbol unten rechts).",
                        "Completionist keeps running in the background (icon at the bottom right)."),
 }
 
+# Standardfarben der Kategorien. Stadt (Gold), Video (Lila), Fragezeichen (Grau) und Garage (Braun) nach den
+# Symbolen der Spielkarte; jede Farbe ist auf hellem und dunklem Hintergrund lesbar, jeder Farbton nur einmal.
 FARBEN_STANDARD = {
-    "stadt": "#1d9e75", "land": "#5a9a2a", "video": "#7f77dd", "frage": "#ba7517",
-    "trophaee": "#d4537e", "versteckt": "#d85a30", "garage": "#378add", "nichts": "#888780", "warnung": "#e24b4a",
+    "stadt": "#c8962e", "land": "#4f9a2a", "video": "#a23fd0", "frage": "#8a8a8a",
+    "trophaee": "#3d85d8", "versteckt": "#d64f8f", "garage": "#a0582a", "gesamt": "#1a9e94",
+    "nichts": "#7d93ab", "warnung": "#d92b2b",
 }
 FARB_TEXT = {"stadt": "k_stadt", "land": "k_land", "video": "k_video",
              "frage": "k_frage", "trophaee": "k_trophaee", "versteckt": "k_versteckt", "garage": "k_garage",
-             "nichts": "k_nichts", "warnung": "k_warnung"}
+             "gesamt": "k_gesamt", "nichts": "k_nichts", "warnung": "k_warnung"}
 
 LAENDER = {
     "albania": ("Albanien", "Albania"), "austria": ("Österreich", "Austria"), "belgium": ("Belgien", "Belgium"),

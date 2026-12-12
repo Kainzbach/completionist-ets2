@@ -11,7 +11,7 @@ from spiel.karte import ENTDECKBARE_TYPEN, TYP_CUTSCENE, TYP_FIRMA, finde_verste
 log = logging.getLogger("completionist")
 
 
-INDEX_VERSION = 1
+INDEX_VERSION = 2
 
 
 class _Anforderungen:
@@ -20,6 +20,7 @@ class _Anforderungen:
     def __init__(self, k):
         self.k = k
         self.tab, self.nr, self.req = [], {}, {}
+        self.req_datei = {}            # nur die DLC-Kartendatei (ohne Kennzeichen) - fuers Aufdecken von Strassen
 
     def nummer(self, r):
         key = None if r is None else frozenset(r)
@@ -46,6 +47,9 @@ class _Anforderungen:
         r = self.von_objekt(o)
         if r is None or r:
             self.req[o] = self.nummer(r)
+        q = quelle_dlc(self.k["quelle"].get(o))
+        if q:
+            self.req_datei[o] = self.nummer({q})
 
 
 class _Lage:
@@ -91,7 +95,7 @@ class _Lage:
         return best[0]
 
 
-def baue_index(karte, def_ordner, fortschritt=None, quellen=None):
+def baue_index(karte, def_ordner, fortschritt=None, quellen=None, diagnose=None):
     """Liest Definitionen und Karte und stellt die Kartenübersicht zusammen.
     fortschritt(anteil 0..1, text) optional. quellen: Fingerabdruck der Spieldateien."""
     melde = fortschritt or (lambda anteil, text: None)
@@ -101,6 +105,9 @@ def baue_index(karte, def_ordner, fortschritt=None, quellen=None):
     anf = _Anforderungen(k)
     lage = _Lage(k)
     relevant, land_von = _relevante_objekte(k, defs, lage, anf)
+    verdacht = _verdaechtige(k)
+    for o in verdacht:
+        anf.merken(o)
     lage.boxen, sichtbar = _stadtflaechen(k, defs)
     lage.stadt_land = defs["staedte"]
     melde(0.78, ("schritt", "uebergaenge"))
@@ -112,6 +119,11 @@ def baue_index(karte, def_ordner, fortschritt=None, quellen=None):
     melde(0.93, ("schritt", "zusammenstellen"))
     stadt_req = {s: anf.nummer({quelle_dlc(q)}) for s, q in defs["stadt_quelle"].items() if quelle_dlc(q)}
     land_daten, video_schluessel, video_tag = _laender(k, defs, lage, relevant, land_von, sichtbar, einzelstuecke)
+    if diagnose is not None:
+        try:
+            diagnose.extend(_diagnose(k, defs, lage, relevant, land_von, land_daten))
+        except Exception as e:                  # Diagnose darf das Einlesen nie stoppen
+            diagnose.append("Diagnose fehlgeschlagen: %r" % (e,))
     index_dlcs = {quelle_dlc(q) for q in set(k["quelle"].values())} | \
                  {quelle_dlc(q) for q in defs["stadt_quelle"].values()}
     index_dlcs.discard(None)
@@ -121,7 +133,7 @@ def baue_index(karte, def_ordner, fortschritt=None, quellen=None):
     stadt_land, boxen = defs["staedte"], lage.boxen
     return {"version": INDEX_VERSION, "erstellt": time.strftime("%Y-%m-%d %H:%M"),
             "quellen": quellen or {}, "index_dlcs": sorted(index_dlcs),
-            "req_tab": anf.tab, "req": anf.req, "stadt_req": stadt_req, "trophaeen_dlc": defs["trophaeen_dlc"],
+            "req_tab": anf.tab, "req": anf.req, "req_datei": anf.req_datei, "stadt_req": stadt_req, "trophaeen_dlc": defs["trophaeen_dlc"],
             "trophaeen_schluessel": defs["trophaeen_schluessel"], "video_schluessel": video_schluessel,
             "video_tag": video_tag, "lokal": lokal,
             "stadt_namen": defs["stadt_namen"], "stadt_land": stadt_land,
@@ -251,8 +263,17 @@ def _einzelstuecke(k):
 def _laender(k, defs, lage, relevant, land_von, sichtbar, einzelstuecke):
     """Je Land: Städte, Trophäen, Aussichtspunkte (Videos), Händler, Agenturen, versteckte Straßen."""
     typen, versteckt = k["typen"], k["versteckt"]
+    # Verdaechtige (siehe _verdaechtige): Land ueber die Knoten bzw. den Ort; beim kompletten Land mit aufdecken.
+    verdacht_land = {o: (k["land_knoten"].get(o) or lage.naechstes_land(lage.mitte(o)))
+                     for o in k.get("verdacht", ())}
     h_tok, a_tok = defs["h_tok"], defs["a_tok"]
     video_schluessel, video_tag, land_daten = {}, {}, {}
+    entdeckbar = {o for o in relevant if typen[o] in ENTDECKBARE_TYPEN}
+    nachbarn = collections.defaultdict(set)
+    for a, b in k.get("kanten", ()):
+        if a in entdeckbar and b in entdeckbar:
+            nachbarn[a].add(b)
+            nachbarn[b].add(a)
     for land, lid in defs["laender"].items():
         im = lambda o: lid in land_von.get(o, ())
         ls = sorted(s for s, l in defs["staedte"].items() if l == land and s in lage.boxen and s in sichtbar)
@@ -281,12 +302,123 @@ def _laender(k, defs, lage, relevant, land_von, sichtbar, einzelstuecke):
         if ohne:
             log.info("%s: %d versteckte Einzelstuecke ohne Anschluss zaehlen nicht", land, len(ohne))
         land_daten[land] = {
+            "saum": sorted(_grenzsaum(alle, nachbarn, land_von, lid)),
+            "verdacht": sorted(o for o, ls in verdacht_land.items() if lid in ls),
             "id": lid, "staedte": ls, "trophaeen": defs["gruppen"].get(land), "videos": videos,
             "video_stadt": video_stadt, "haendler": haendler, "agenturen": agenturen, "versteckt": vs,
             "versteckt_stadt": {o: lage.naechste_stadt(lage.mitte(o), land) for o in vs}, "alle": alle,
             "versteckt_ohne": ohne,
         }
     return land_daten, video_schluessel, video_tag
+
+
+SAUM_TIEFE = 3
+
+
+def _verdaechtige(k):
+    """Objekte, die nicht als Strasse/Kreuzung/Flaeche erkannt wurden, sich aber einen Knoten mit einer Strasse
+    teilen. Gebaeude, Schilder, Firmen usw. haengen nicht ueber Knoten an Strassen; meist ist das eine falsch
+    eingeordnete Strasse (Beispiel: Faehranleger Seydisfjoerdur). Ergebnis steht auch in k["verdacht"]."""
+    typen, pos = k["typen"], k["pos"]
+    v = set()
+    for a, b in k.get("kanten", ()):
+        for o, n in ((a, b), (b, a)):
+            if typen.get(n) in ENTDECKBARE_TYPEN and o in typen and typen[o] not in ENTDECKBARE_TYPEN and pos.get(o):
+                v.add(o)
+    k["verdacht"] = v
+    return v
+
+TYP_NAMEN = {1: "Gelaende", 2: "Gebaeude", 3: "Strasse", 4: "Kreuzung/Prefab", 5: "Modell", 6: "Firma",
+             7: "Service", 8: "Schnitt", 9: "Beweger", 11: "Wetter", 12: "Stadtflaeche", 13: "Gelenk",
+             18: "Karten-Overlay", 19: "Faehre", 21: "Ton", 22: "Garage", 23: "Kamerapunkt", 34: "Ausloeser",
+             35: "Tanksaeule", 36: "Schild", 37: "Bushaltestelle", 38: "Verkehrsregel", 39: "Flaeche (Bezier)",
+             40: "Verbund", 41: "Fahrspur", 42: "Kartenflaeche", 43: "Fernmodell", 44: "Kurve",
+             45: "Kamerapfad", 46: "Cutscene", 47: "Anschluss", 48: "Sichtbereich"}
+
+
+def _diagnose(k, defs, lage, relevant, land_von, land_daten):
+    """Textzeilen für diagnose_karte.txt: was beim Einlesen übersprungen oder anders zugeordnet wurde."""
+    lname = {lid: n for n, lid in defs["laender"].items()}
+    def laender(ids):
+        return ",".join(sorted(lname.get(i, str(i)) for i in ids)) or "-"
+    def ort(pt):
+        return "x=%.0f z=%.0f" % pt
+    def stadt(pt, ids):
+        for lid in ids:
+            st = lage.naechste_stadt(pt, lname.get(lid))
+            if st:
+                return st
+        return "-"
+    typen, pos = k["typen"], k["pos"]
+    z = ["Completionist Karten-Diagnose", "Objekte: %d, relevant: %d" % (len(typen), len(relevant)), ""]
+    z.append("== Objektarten ==")
+    for t, n in sorted(collections.Counter(typen.values()).items()):
+        z.append("%3d %-18s %d" % (t, TYP_NAMEN.get(t, "?"), n))
+    kor = k.get("korrigiert", [])
+    z += ["", "== Objektart ueber die Begrenzung bestimmt (erster Treffer war ein Verweis): %d ==" % len(kor)]
+    for o, alt, neu, datei in kor:
+        z.append("%016x  vorher %s, jetzt %s  %s" % (o, TYP_NAMEN.get(alt, alt), TYP_NAMEN.get(neu, neu), datei))
+    z += ["", "== Unlesbare Kartendateien (kein Knotenblock gefunden) ==" ]
+    for datei, groesse, n in k.get("unlesbar", []):
+        z.append("%s  %d Byte  Objekte laut Kopf: %d" % (datei, groesse, n))
+    ohne = k.get("ohne_typ", {})
+    je_land = collections.Counter(laender(lage.naechstes_land(pt)) for pt, _d in ohne.values())
+    z += ["", "== Knoten verweisen auf Objekte ohne Eintrag (meist nicht befahrbar): %d ==" % len(ohne),
+          ", ".join("%s %d" % e for e in sorted(je_land.items()))]
+    vd = k.get("verdacht", set())
+    z += ["", "== Verdaechtige: keine Strasse, aber Knoten mit einer Strasse geteilt: %d ==" % len(vd),
+          "nach Art: " + ", ".join("%s %d" % (TYP_NAMEN.get(t, t), n) for t, n in
+                                   collections.Counter(typen[o] for o in vd).most_common())]
+    for o in sorted(vd, key=lambda o: lage.mitte(o)):
+        pt = lage.mitte(o)
+        ls = k["land_knoten"].get(o) or lage.naechstes_land(pt)
+        z.append("%016x  %-15s %s  Land %s  bei %s" % (o, TYP_NAMEN.get(typen[o], typen[o]), ort(pt), laender(ls),
+                                                      stadt(pt, ls)))
+    z += ["", "== Entdeckbare Objekte ohne Position (werden ausgelassen) =="]
+    for o, t in sorted(typen.items()):
+        if t in ENTDECKBARE_TYPEN and not pos.get(o):
+            z.append("%016x  %s  %s" % (o, TYP_NAMEN.get(t, t), k["quelle"].get(o, "")))
+    z += ["", "== Entdeckbare Objekte, deren Knoten-Land nicht das Land am Ort ist =="]
+    n_aus = 0
+    for o in relevant:
+        if typen[o] not in ENTDECKBARE_TYPEN:
+            continue
+        kn = k["land_knoten"].get(o)
+        if not kn:
+            n_aus += 1
+            continue
+        pt = lage.mitte(o)
+        geo = lage.naechstes_land(pt)
+        if geo and not (geo & kn):
+            z.append("%016x  %-15s %s  Knoten: %s  am Ort: %s  bei %s" % (
+                o, TYP_NAMEN.get(typen[o], typen[o]), ort(pt), laender(kn), laender(geo), stadt(pt, geo)))
+    z.append("(Objekte ohne Laender-ID an den Knoten, ueber den Ort zugeordnet: %d)" % n_aus)
+    z += ["", "== Objekte je Land =="]
+    for land, ld in sorted(land_daten.items()):
+        z.append("%-16s alle: %6d  Saum: %4d  Verdacht: %4d" % (
+            land, len(ld["alle"]), len(ld.get("saum", [])), len(ld.get("verdacht", []))))
+    return z
+
+
+def _grenzsaum(alle, nachbarn, land_von, lid, tiefe=SAUM_TIEFE):
+    """Straßenstücke anderer Länder, die höchstens `tiefe` Schritte an dieses Land anschließen.
+    Das Spiel rechnet manche Stücke an Grenzübergängen anders zu als Completionist. Ohne diesen Saum
+    bliebe ein komplettes Land in der Spielstatistik knapp unter 100 %."""
+    saum, rand = set(), set(alle)
+    gesehen = set(alle)
+    for _ in range(tiefe):
+        weiter = set()
+        for o in rand:
+            for n in nachbarn.get(o, ()):
+                if n not in gesehen:
+                    gesehen.add(n)
+                    if lid not in land_von.get(n, ()):
+                        saum.add(n)
+                        weiter.add(n)
+        rand = weiter
+        if not rand:
+            break
+    return saum
 
 
 def speichere_index(index, pfad):
@@ -346,6 +478,11 @@ def sicht(index, aktiv):
         return aktiv is None or r <= aktiv
 
     ok = lambda o: ok_req(req.get(o))
+    # Strassen aufdecken: nur die DLC-Kartendatei zaehlt, nicht die Kennzeichen an Stuecken der Grundkarte.
+    # Deren Bedeutung ist unsicher (z. B. galten tausende Balkan-Stuecke als "Krone"); ein aufgedecktes Stueck,
+    # das jemand ohne das DLC nicht sieht, ignoriert das Spiel. Bedingungen (Videos, Haendler ...) pruefen weiter alles.
+    req_datei = index.get("req_datei", {})
+    ok_s = lambda o: ok_req(req_datei.get(o))
 
     def tr_ok(name):
         d = index["trophaeen_dlc"].get(name, "base")
@@ -354,7 +491,7 @@ def sicht(index, aktiv):
     laender = {}
     for land, ld in index["laender"].items():
         ls = [s for s in ld["staedte"] if st_ok(s)]
-        alle = [o for o in ld["alle"] if ok(o)]
+        alle = [o for o in ld["alle"] if ok_s(o)]
         if not ls and not alle:
             continue
         laender[land] = {
@@ -365,9 +502,10 @@ def sicht(index, aktiv):
             "agenturen": sorted({s for s, o in ld["agenturen"] if ok(o)}),
             "versteckt": [o for o in ld["versteckt"] if ok(o)], "versteckt_stadt": ld["versteckt_stadt"],
             "versteckt_ohne": [o for o in ld.get("versteckt_ohne", []) if ok(o)],
-            "alle": alle,
+            "alle": alle, "saum": [o for o in ld.get("saum", []) if ok_s(o)],
+            "verdacht": [o for o in ld.get("verdacht", []) if ok_s(o)],
         }
-    erg = {"laender": laender, "staedte": {s: [o for o in v if ok(o)] for s, v in index["staedte"].items()
+    erg = {"laender": laender, "staedte": {s: [o for o in v if ok_s(o)] for s, v in index["staedte"].items()
                                            if st_ok(s)}}
     if len(_sicht_cache) > 8:
         _sicht_cache.clear()

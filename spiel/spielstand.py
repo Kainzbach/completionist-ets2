@@ -103,6 +103,18 @@ def firmen_aufdecken(text, staedte):
 _info_cache = {}
 
 
+def sii_text(s):
+    """Das Spiel schreibt Sonderzeichen in Texten als UTF-8-Bytes in der Form \\xe2\\x80\\x94 (hier: „—“).
+    Wandelt sie zurück; Text ohne solche Folgen bleibt unverändert."""
+    if "\\x" not in s:
+        return s
+    try:
+        roh = re.sub(rb"\\x([0-9a-fA-F]{2})", lambda m: bytes([int(m.group(1), 16)]), s.encode("utf-8"))
+        return roh.decode("utf-8")
+    except UnicodeDecodeError:
+        return s
+
+
 def lies_info(ordner):
     """(Name, dependencies) eines Speicherstands aus seiner info.sii (zwischengespeichert)."""
     info = os.path.join(ordner, "info.sii")
@@ -117,7 +129,7 @@ def lies_info(ordner):
         it = lese_spielstand(info)
         m = re.search(r'^[ \t]*name:[ \t]*(?:"(.*?)"|(\S.*?))[ \t]*\r?$', it, re.M)
         name = (m.group(1) if m.group(1) is not None else m.group(2)) if m else None
-        erg = (name, [x.strip('"') for x in liste(it, "dependencies")])
+        erg = (sii_text(name) if name else name, [sii_text(x.strip('"')) for x in liste(it, "dependencies")])
     except Exception:
         erg = (None, [])
     if len(_info_cache) > 300:             # alte Eintraege (fruehere Speicherungen) nicht endlos sammeln

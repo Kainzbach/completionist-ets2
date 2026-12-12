@@ -8,6 +8,7 @@ import tkinter as tk
 from oberflaeche.app import App
 from oberflaeche.helfer import dpi_scharf, symbol_bild
 from system.einzelstart import EineInstanz
+from system.pfade import ist_tragbar
 from system.protokoll import protokoll_starten
 from system.version import VERSION
 from texte import texte as tx
@@ -18,7 +19,7 @@ log = logging.getLogger("completionist")
 
 def selbsttest(ziel):
     """Fuer die automatische Pruefung beim Bauen: alles laden, nichts anzeigen."""
-    zeilen = ["Completionist %s" % VERSION]
+    zeilen = ["Completionist %s" % VERSION, "Fassung: " + ("tragbar" if ist_tragbar() else "installiert")]
     ok = True
     for name, pruef in (("pycryptodome", lambda: __import__("Crypto.Cipher.AES")),
                         ("Pillow", lambda: symbol_bild(32) is not None or 1 / 0),

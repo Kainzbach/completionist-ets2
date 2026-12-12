@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Hauptprogramm: Fenster, Taskleiste, Ereignisse, Überwachung im Hintergrund."""
-import logging, os, queue, re, threading, time
+import logging, os, queue, re, subprocess, sys, threading, time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from kern.kartenindex import _sicht_cache, lade_index, name_stadt
+from kern.regeln import regeln_aus
 from kern.waechter import Waechter
 from oberflaeche import aussehen
 from oberflaeche.assistent import AssistentTeil
@@ -20,7 +21,7 @@ from oberflaeche.verlauf import VerlaufTeil
 from system.bericht import alles_loeschen
 from system.extractor import einrichten, finde_extractor
 from system.konfig import einstellungen_laden, einstellungen_speichern
-from system.pfade import daten_ordner, index_pfad, json_lesen, oeffne_url
+from system.pfade import daten_ordner, index_pfad, ist_tragbar, json_lesen, oeffne_url, ordner_oeffnen
 from system.spielsuche import finde_profile, index_passt, pruefe_spielordner
 from system.updates import pruefe_update
 from system.version import STEAM_SPIELEN
@@ -28,6 +29,13 @@ from texte import texte as tx
 from texte.texte import tr
 
 log = logging.getLogger("completionist")
+
+
+def platz_sortierung(platz):
+    """Spielstaende nach Profil, dann Name; Zahlen im Namen natuerlich (2 vor 10)."""
+    _, profil, name = platz
+    teile = [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name or "")]
+    return ((profil or "").lower(), [(0, t) if isinstance(t, int) else (1, t) for t in teile])
 
 
 class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, EinstellungenTeil, DialogeTeil):
@@ -103,7 +111,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         root.after(300, self.pumpe)
 
     def farben_setzen(self):
-        self.p = aussehen.Palette(self.e.get("modus", "hell"), self.e.get("akzent", "standard"))
+        self.p = aussehen.Palette(self.e.get("modus", "hell"), self.e.get("akzent", "blau"))
         aussehen.anwenden(self.root, self.p)
 
     def _startgroesse(self):
@@ -165,6 +173,17 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
     def speichern(self):
         self.e["farben"] = {k: v for k, v in self.farben.items() if tx.FARBEN_STANDARD.get(k) != v}
         einstellungen_speichern(self.e)
+        self.bestaetigen(getattr(self, "gespeichert_l", None), tr("gespeichert"))
+
+    def bestaetigen(self, label, text, dauer=2500):
+        """Kurze Rueckmeldung neben einem Knopf (z. B. 'Gespeichert'), verschwindet von selbst."""
+        if not label or not label.winfo_exists():
+            return
+        label.configure(text="✓ " + text, foreground=self.p.ok)
+        nr = getattr(label, "_nr", 0) + 1
+        label._nr = nr
+        self.root.after(dauer, lambda: label.winfo_exists() and getattr(label, "_nr", 0) == nr
+                        and label.configure(text=""))
 
     def neu_aufbauen(self):
         if self.rahmen is not None:
@@ -193,7 +212,15 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
                 self.speichern()
                 self.melden(tr("im_hintergrund"))
         else:
-            self.beenden()
+            self.beenden_wenn_frei()
+
+    def beenden_wenn_frei(self):
+        """Beenden aus dem Infobereich: nicht, solange die Karte eingelesen oder ein Update geladen wird."""
+        if self.einlesen_laeuft or getattr(self, "update_laeuft", False):
+            self.zeigen()
+            messagebox.showinfo(tr("noti_titel"), tr("beschaeftigt"), parent=self.root)
+            return
+        self.beenden()
 
     def beenden(self):
         try:
@@ -221,7 +248,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             return
         ruf = lambda f: (lambda *a: self.q.put({"typ": "ui", "f": f}))
         menue = pystray.Menu(pystray.MenuItem(lambda i: tr("tray_oeffnen"), ruf(self.zeigen), default=True),
-                             pystray.MenuItem(lambda i: tr("tray_beenden"), ruf(self.beenden)))
+                             pystray.MenuItem(lambda i: tr("tray_beenden"), ruf(self.beenden_wenn_frei)))
         self.tray = pystray.Icon("Completionist", self.bild, "Completionist", menue)
         try:
             alt = self.tray._on_notify          # Klick auf die Benachrichtigung holt das Fenster nach vorn
@@ -242,7 +269,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             self.tray = None
 
     def melden(self, text):
-        if self.tray and self.e.get("benachrichtigung", True):
+        if self.tray:
             try:
                 self.tray.notify(text, tr("noti_titel"))
             except Exception as f:
@@ -266,7 +293,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         if typ == "ui":
             ev["f"]()
         elif typ == "plaetze":
-            self.plaetze = ev["plaetze"]
+            self.plaetze = sorted(ev["plaetze"], key=platz_sortierung)
             if self.platz not in [p[0] for p in self.plaetze]:
                 self.platz = self.plaetze[0][0] if self.plaetze else None
             self.platz_anzeige()
@@ -281,14 +308,10 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
                 self.letzte[ev["platz"]] = ev
             if typ == "gespeichert" and ev["geschrieben"]:
                 self.verlauf_eintragen(ev)
+                # nur Ton: Windows-Meldungen zeigt Windows im Vollbild-Spiel nicht an
                 if self.e.get("ton", True) and (ev["staedte"] or ev["laender"]):
                     if not ton():
                         self.root.bell()
-                namen = [self.stadt(s) for s in ev["staedte"]]
-                if ev["laender"]:
-                    self.melden(tr("noti_land", ", ".join(tx.land_name(l) for l in ev["laender"])))
-                elif namen:
-                    self.melden(tr("noti_stadt", ", ".join(namen[:6]) + (" …" if len(namen) > 6 else "")))
             self.fehlt_cache.pop(ev["platz"], None)
             if ev["platz"] == self.platz or self.platz is None:
                 self.platz = ev["platz"]
@@ -333,6 +356,8 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
 
     def regeln_geaendert(self):
         """Nach geaenderten Regeln alle Completionist-Staende neu pruefen."""
+        bed = regeln_aus(self.e)["bedingungen"]
+        log.info("Regeln geaendert: %s", ", ".join("%s %s" % (k, "an" if v else "aus") for k, v in bed.items()))
         self.speichern()
         if self.waechter:
             with self.sperre:
@@ -434,6 +459,12 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             return
         an = self.thread is not None and self.thread.is_alive() and not self.pausiert
         self.punkt.delete("all")
+        self.reiter_sperren(self.einlesen_laeuft)
+        if self.einlesen_laeuft:                 # waehrend des Einlesens wird nichts aufgedeckt: deutlich zeigen
+            self.punkt.create_oval(3, 3, 15, 15, fill=self.p.fehler, outline="")
+            self.status_l.configure(text=tr("einlesen_status", int(getattr(self, "einlesen_anteil", 0) * 100)))
+            self.pause_k.configure(text=tr("fortsetzen") if self.pausiert else tr("pause"))
+            return
         self.punkt.create_oval(3, 3, 15, 15, fill=self.p.ok if an else self.p.fehler, outline="")
         self.status_l.configure(text=tr("laeuft") if an else (tr("pausiert") if self.pausiert
                                                                else tr("laeuft_nicht")))
@@ -451,7 +482,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             w.destroy()
         if len(self.plaetze) > 1:
             ttk.Label(self.platz_rahmen, text=tr("platz")).pack(side="left")
-            texte = ["%s · %s" % (n, p) for _, p, n in self.plaetze]
+            texte = ["%s · %s" % (p, n) for _, p, n in self.plaetze]      # Profil zuerst
             box = ttk.Combobox(self.platz_rahmen, values=texte, state="readonly", width=34)
             keys = [k for k, _, _ in self.plaetze]
             if self.platz in keys:
@@ -470,6 +501,44 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         self.pausiert = True
         self.assistent(1)
 
+    def reiter_sperren(self, an):
+        """Waehrend des Einlesens nur die Uebersicht zeigen (andere Reiter gesperrt), danach wieder frei."""
+        nb = getattr(self, "nb", None)
+        try:
+            if not nb or not nb.winfo_exists():
+                return
+            if an and nb.index("current") != 0:
+                nb.select(0)
+            for i in range(1, nb.index("end")):
+                nb.tab(i, state="disabled" if an else "normal")
+        except tk.TclError:
+            pass
+
+    def fortschritt_gedrosselt(self, anteil):
+        """Fortschritt hoechstens fuenfmal pro Sekunde ans Fenster melden. Sonst flutet das Einlesen die
+        Warteschlange, das Fenster kommt nicht mehr zum Zeichnen und wirkt eingefroren. Die kurze Pause gibt
+        dem Fenster zusaetzlich Rechenzeit."""
+        time.sleep(0.001)
+        jetzt = time.monotonic()
+        if anteil < 1.0 and jetzt - getattr(self, "_fs_zuletzt", 0.0) < 0.2:
+            return False
+        self._fs_zuletzt = jetzt
+        return True
+
+    def einlesen_fehlgeschlagen(self, meldung):
+        """Einlesen hat nicht geklappt: klar sagen und anbieten, es erneut zu versuchen oder neu einzurichten."""
+        d = self.dialog(tr("fehler"))
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=tr("einlesen_fehlgeschlagen", meldung), wraplength=520, justify="left").pack(anchor="w")
+        z = ttk.Frame(f)
+        z.pack(fill="x", pady=(10, 0))
+        ttk.Button(z, text=tr("schliessen"), command=d.destroy).pack(side="right")
+        ttk.Button(z, text=tr("e_assistent"), command=lambda: (d.destroy(), self.assistent_erneut())).pack(
+            side="right", padx=6)
+        ttk.Button(z, text=tr("e_neu_einlesen"), command=lambda: (d.destroy(), self.neu_einlesen())).pack(
+            side="right")
+
     def neu_einlesen(self, automatisch=False, text_key="neu_einrichten_laeuft"):
         if self.einlesen_laeuft:
             return
@@ -478,6 +547,8 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             self.assistent(3)
             return
         self.einlesen_laeuft = True
+        self.einlesen_anteil = 0.0
+        self.status_anzeige()
         if automatisch:
             self.melden(tr(text_key))
             log.info("Spiel hat sich geaendert, Karte wird neu eingelesen")
@@ -485,16 +556,21 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             self.neu_balken.pack(fill="x", pady=4)
             self.neu_status.configure(text=tr(text_key) if automatisch else "")
         if getattr(self, "kein_platz", None) and self.kein_platz.winfo_exists() and automatisch:
-            self.kein_platz.configure(text=tr(text_key), foreground=self.p.akzent)
+            self.kein_platz.configure(text=tr(text_key), foreground=self.p.fehler)
 
         def fs(anteil, info):
+            if not self.fortschritt_gedrosselt(anteil):
+                return
+
             def ui():
+                self.einlesen_anteil = anteil
+                self.status_anzeige()
                 if getattr(self, "neu_balken", None) and self.neu_balken.winfo_exists():
                     self.neu_balken["value"] = int(anteil * 1000)
                     self.neu_status.configure(text=self._fortschritt_text(info))
                 if automatisch and getattr(self, "kein_platz", None) and self.kein_platz.winfo_exists():
                     self.kein_platz.configure(text="%s  (%d %%)" % (tr(text_key), int(anteil * 100)),
-                                              foreground=self.p.akzent)
+                                              foreground=self.p.fehler)
             self.q.put({"typ": "ui", "f": ui})
 
         def arbeit():
@@ -515,18 +591,36 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
 
                 def schlecht():
                     self.einlesen_laeuft = False
+                    self.status_anzeige()
+                    self.einlesen_fehlgeschlagen(m)
                     if getattr(self, "neu_status", None) and self.neu_status.winfo_exists():
                         self.neu_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
                 self.q.put({"typ": "ui", "f": schlecht})
         threading.Thread(target=arbeit, daemon=True).start()
 
     def alles_loeschen(self):
-        if not messagebox.askyesno(tr("e_loeschen"), tr("e_loeschen_frage", daten_ordner()),
-                                   icon="warning", parent=self.root):
+        was = self.loeschen_ablauf()
+        if not was:
             return
         self.stop.set()
         time.sleep(0.3)
+        log.info("Alles loeschen (%s)", was)
         alles_loeschen()
+        if was == "alles":
+            messagebox.showinfo(tr("l_tschuess_titel"), tr("l_tschuess_alles"), parent=self.root)
+            deinst = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "unins000.exe")
+            try:
+                # kurz warten, bis Completionist beendet ist (das Deinstallationsprogramm prueft das)
+                subprocess.Popen('cmd /c timeout /t 3 /nobreak >nul & start "" "%s"' % deinst,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except Exception:
+                messagebox.showerror(tr("fehler"), tr("l_deinst_fehler"), parent=self.root)
+        else:
+            messagebox.showinfo(tr("l_tschuess_titel"),
+                                tr("l_tschuess_zip") if ist_tragbar() else tr("l_tschuess_daten"),
+                                parent=self.root)
+            if ist_tragbar():
+                ordner_oeffnen(os.path.dirname(os.path.abspath(sys.executable)))
         if self.tray:
             try:
                 self.tray.stop()
@@ -555,4 +649,5 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         z = ttk.Frame(self.upd_rahmen, padding=6, relief="groove")
         z.pack(fill="x", pady=(6, 0))
         ttk.Label(z, text=tr("upd_da", self.update_info["version"]), style="Fett.TLabel").pack(side="left")
-        ttk.Button(z, text=tr("upd_jetzt"), command=self.update_dialog).pack(side="right")
+        ttk.Button(z, text=tr("upd_seite" if ist_tragbar() else "upd_jetzt"),
+                   command=self.update_dialog).pack(side="right")

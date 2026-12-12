@@ -8,7 +8,14 @@ import re
 APP = "Completionist"
 
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+
+# Testbuilds: die Bau-Pipeline legt system/build_info.py mit der Commit-Kennung an (nicht bei Releases).
+try:
+    from system.build_info import BUILD
+except ImportError:
+    BUILD = ""
+ANZEIGE_VERSION = VERSION + (" (Test %s)" % BUILD if BUILD else "")
 
 
 # Repository fuer Updates und "Problem melden". Fuer die Veroeffentlichung anpassen.

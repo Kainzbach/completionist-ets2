@@ -197,7 +197,15 @@ def einrichten(spielordner, fortschritt, exe, abbrechen=lambda: False):
             if abbrechen():
                 raise Abbruch()
             fortschritt(0.45 + 0.55 * anteil, ("index", info))
-        index = baue_index(temp, ordner, fortschritt=fs, quellen=fingerabdruck(spielordner))
+        diagnose = []
+        index = baue_index(temp, ordner, fortschritt=fs, quellen=fingerabdruck(spielordner), diagnose=diagnose)
+        try:
+            dpfad = os.path.join(daten_ordner(), "diagnose_karte.txt")
+            with open(dpfad, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(diagnose) + "\n")
+            log.info("Karten-Diagnose geschrieben: %s", dpfad)
+        except OSError as e:
+            log.warning("Karten-Diagnose nicht geschrieben: %s", e)
         index["platz_spitze"] = spitze
         speichere_index(index, index_pfad())
         log.info("Index gebaut: %d Laender, %d Objekte, %d Staedte ohne Flaeche",

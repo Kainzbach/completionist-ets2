@@ -19,6 +19,16 @@ def programm_datei():
     return os.path.abspath(sys.executable if getattr(sys, "frozen", False) else sys.argv[0])
 
 
+def ist_tragbar(exe=None):
+    """True für die ZIP-Fassung ohne Installation: neben der Programmdatei liegt kein Deinstallationsprogramm
+    (das legt nur das Installationsprogramm an). Aus dem Quellcode gestartet: False."""
+    if exe is None:
+        if not getattr(sys, "frozen", False):
+            return False
+        exe = sys.executable
+    return not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(exe)), "unins000.exe"))
+
+
 def daten_ordner():
     basis = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
     p = os.path.join(basis, APP)
@@ -44,6 +54,26 @@ def ordner_oeffnen(p):
             subprocess.Popen(["xdg-open", p])
     except Exception:
         log.exception("Ordner oeffnen")
+
+
+def datei_zeigen(p):
+    """Ordner oeffnen und die Datei darin markieren (Windows); sonst nur den Ordner."""
+    try:
+        if os.name == "nt":
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(p)])
+            return
+    except Exception:
+        log.exception("Datei zeigen")
+    ordner_oeffnen(os.path.dirname(p))
+
+
+def ablage_ordner():
+    """Ordner fuer Dateien, die den Datenordner ueberleben sollen (Downloads, sonst Desktop, sonst Home)."""
+    home = os.path.expanduser("~")
+    for d in ("Downloads", "Desktop"):
+        if os.path.isdir(os.path.join(home, d)):
+            return os.path.join(home, d)
+    return home
 
 
 def oeffne_url(url):

@@ -13,8 +13,8 @@ log = logging.getLogger("completionist")
 STANDARD_EINSTELLUNGEN = {
     "sprache": None, "spielordner": None, "praefix": STANDARD_PRAEFIX,
     "bedingungen": dict(STANDARD_REGELN["bedingungen"]), "balken": "kategorie",
-    "ton": True, "benachrichtigung": True, "autostart": False, "updates": True,
-    "farben": {}, "eingerichtet": False, "extractor_eigen": None, "modus": None, "akzent": "standard",
+    "ton": True, "autostart": False, "updates": True,
+    "farben": {}, "eingerichtet": False, "extractor_eigen": None, "modus": None, "akzent": "blau",
 }
 
 
@@ -33,6 +33,11 @@ def einstellungen_laden():
     except (OSError, ValueError) as f:
         log.warning("Einstellungen nicht lesbar, Standardwerte werden benutzt: %s", f)
     e["bedingungen"] = regeln_aus(e)["bedingungen"]
+    if not isinstance(e.get("ton"), bool):             # Stufen-Werte (alles/laender/nie) -> an/aus
+        e["ton"] = e.get("ton") != "nie"
+    e.pop("benachrichtigung", None)
+    if e.get("akzent") == "standard":                  # gibt es nicht mehr, Blau ist fast derselbe Ton
+        e["akzent"] = "blau"
     return e
 
 

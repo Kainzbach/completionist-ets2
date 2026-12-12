@@ -1,9 +1,38 @@
 # Testliste
 
-Hake ab, was klappt. Bei Problemen: Uhrzeit notieren und am Ende **Problem melden** benutzen.
+Hake ab, was klappt. Bei Problemen: Uhrzeit notieren und am Ende **Melden** benutzen.
 
 **Sicherheit vorher:** nur ein Testprofil oder eine Kopie benutzen · Steam Cloud für das Profil aus ·
 Spielordner (Steam, 227300) wird nie angefasst.
+
+## 0.2.0 – zuerst prüfen
+- [ ] ZIP entpacken (z. B. auf den Desktop), `Completionist.exe` starten: läuft, erkennt die bisherigen Einstellungen
+- [ ] ZIP-Fassung: einmal im Spiel speichern → wird aufgedeckt wie gewohnt
+- [ ] ZIP-Fassung: Autostart ein- und wieder ausschalten (Verknüpfung in `shell:startup` zeigt auf den ZIP-Ordner)
+- [ ] Einstellungen → Programm: Haken „Ton bei neuen Städten und kompletten Ländern“; kein Abschnitt „Benachrichtigungen“ mehr
+- [ ] Ton an: neue Stadt → Ton, keine Windows-Meldung · Ton aus: kein Ton
+- [ ] Einrichtung neu starten → „Abbrechen“ → Hauptfenster, oben „Completionist läuft“
+- [ ] Akzentfarben: kein „Standard“ mehr (wird zu Blau), Lime, Indigo, Grau, Liste ohne Scrollen
+- [ ] Farben der Kategorien: zehn Einträge inkl. „Gesamt“; „Standardfarben“ setzt auf die neuen Farben
+- [ ] Mod-Hinweis/Protokoll: Mod-Namen mit „—“ statt „\xe2\x80\x94“
+- [ ] Wegwerf-Profil mit Steam Cloud anlegen → Einstellungen → Assistent erneut → Schritt Profile nennt es
+- [ ] Im Spiel bei diesem Profil die Cloud abschalten → „Erneut suchen“ → Profil steht in der normalen Liste, Hinweis weg
+- [ ] Flaggen: echte Größe, Name dahinter, rechts weich; keine zwei gleich (hell und dunkel)
+- [ ] Nach dem Update liest Completionist die Karte einmal neu ein (Fortschritt sichtbar), danach läuft es normal
+- [ ] Grenzsaum: Testprofil mit kompletten Ländern einmal speichern → Spielstatistik zeigt 100 % (Deutschland, Dänemark, Schweden, Norwegen, Kroatien, Großbritannien); Nachbarn höchstens ein kleiner Rest
+- [ ] Rückgängig: älteste Sicherung (unterste Zeile) zurückholen → keine Fehlermeldung; im Spiel ohne Speichern ins Hauptmenü, laden → alter Stand
+- [ ] Rückgängig-Fenster: Text nennt Hauptmenü ohne Speichern; Spalte „Stand (nach den Regeln von damals)“
+- [ ] Bedingung umschalten → Protokoll zeigt „Regeln geaendert: …“
+- [ ] Beim Einlesen oben rot „Karte wird eingelesen (x %) – Aufdecken wartet“, danach grün „läuft“
+- [ ] Spielstand-Auswahl: „Profil · Name“, sortiert nach Profil, „Completionist 2“ vor „Completionist 10“
+- [ ] Einrichtung neu starten: „Abbrechen“ nur auf Seite 1; ab Seite 2 nicht mehr
+- [ ] Einstellung ändern → oben rechts kurz „✓ Gespeichert“; Schritt Profile: „Erneut suchen“ → „Gesucht um …: n Profil(e)“
+- [ ] Während des Einlesens: Infobereich → Beenden → Hinweis „bitte warten“, Programm läuft weiter
+- [ ] „?“ zeigt Version und „Projektseite auf GitHub“ öffnet die Repo-Seite
+- [ ] Testbuild: „?“ zeigt „0.2.0 (Test xxxxxxx)“; Release-Build nur „0.2.0“
+- [ ] Namensanfang ändern → Fenster mit Erklärung und Trefferliste; „A“ oder „Auto“ → Warnung, Abbrechen ist vorausgewählt; Abbrechen → alter Name steht wieder im Feld
+- [ ] Während des Einlesens: nur Übersicht wählbar, Fenster bleibt flüssig; danach alle Reiter wieder frei
+- [ ] Alle Länder: Testprofil, alle Bedingungen aus, je Durchgang Länder ohne gemeinsame Grenze (1: Island, Deutschland, Italien, Ungarn, Portugal, Schweden, Estland, Bosnien, Griechenland · 2: Frankreich, Polen, Norwegen, Lettland, Serbien, Slowenien, Niederlande, Türkei, Albanien · 3: Spanien, Österreich, Belgien, Finnland, Litauen, Kroatien, Bulgarien, Kosovo · 4: Schweiz, Luxemburg, Tschechien, Russland, Rumänien, Montenegro, Nordmazedonien · 5: Slowakei, Großbritannien, Dänemark) → jedes Land der Runde 100 %
 
 ## A. Installation, erster Start und Assistent
 - [ ] Virenscanner (z. B. Defender) lässt das Installationsprogramm in Ruhe – falls nicht: Name des Funds notieren
@@ -87,7 +116,12 @@ Spielordner (Steam, 227300) wird nie angefasst.
 - [ ] Programm geschlossen, im Spiel gespeichert, Programm öffnen → wird nachgeholt
 - [ ] Neustart von Windows mit Autostart → Programm läuft (nur Symbol)
 - [ ] Protokoll: Tag wählen, „Ordner öffnen“
-- [ ] Problem melden → ZIP ohne .sii, Namen unkenntlich, Formular auf GitHub öffnet sich
+- [ ] Melden: Art wählen (Fehler/Wunsch/Hilfe/Sonstiges), Leitfrage passt; Senden-Knöpfe erst aktiv mit Text
+- [ ] Melden per E-Mail: ZIP „Completionist_F…-XXXXXX.zip“ im Ordner markiert, Mail an completionist@kainzbach.com mit Betreff „Completionist – F…; v0.2.0“, „Fast fertig“-Fenster mit Kopieren-Knöpfen
+- [ ] Bericht-ZIP: Namen unkenntlich, diagnose_karte.txt dabei; Spielstand nur, wenn Haken gesetzt
+- [ ] Melden auf GitHub: Seite mit vorausgefülltem Titel und Text
+- [ ] Alles löschen: Warnung 1 (ETS2 bleibt unberührt) → Warnung 2 → Rückmeldung (Problem melden/Überspringen) → Auswahl → Abschied; Abbrechen an jeder Stelle lässt alles, wie es ist
+- [ ] „Daten und Programm löschen“ startet die Windows-Deinstallation; ZIP-Fassung: Ordner öffnet sich
 - [ ] Spiel-Update/DLC (falls möglich) → Karte wird automatisch neu eingelesen
 - [ ] Alles löschen → Ordner und Autostart weg, Spielstände unverändert
 - [ ] Deinstallieren über Windows-Einstellungen → Apps: Frage nach den Daten erscheint, Autostart weg

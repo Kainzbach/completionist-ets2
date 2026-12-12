@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Spiel und Profile finden, Spielordner prüfen, Kartenarchive, Fingerabdruck der Spieldateien."""
-import glob, os, re, shutil
+import os, re, shutil
 
 from spiel.dlc import KARTEN_DLCS, quelle_dlc
 from spiel.spielstand import profil_anzeigename
@@ -108,13 +108,20 @@ def finde_profile():
     return [(p, n, d) for _, p, n, d in sorted(erg, reverse=True)]
 
 
-def gibt_cloud_profile():
-    """True, wenn im Steam-Ordner Profile liegen, die nur in der Steam Cloud sind."""
-    for wz in _steam_wurzeln():
-        for p in glob.glob(os.path.join(wz, "userdata", "*", "227300", "remote", "profiles", "*")):
-            if os.path.isdir(p):
-                return True
-    return False
+def finde_cloud_profile():
+    """[(Anzeigename, Profil-ID)] der Profile, die in der Steam Cloud liegen und deshalb nicht unterstützt werden.
+    Ein Cloud-Profil hat im Dokumente-Ordner nur einen kleinen lokalen Teil unter "steam_profiles"
+    (Steuerung, Grafik). Die Cloud-Ordner von Steam (userdata) werden dafür nicht gelesen.
+    Profile, die es (nach dem Umstellen) auch lokal unter "profiles" gibt, zählen nicht."""
+    basis = os.path.join(dokumente_ordner(), "Euro Truck Simulator 2")
+    lokal = {d for _, _, d in finde_profile()}
+    erg = []
+    sp = os.path.join(basis, "steam_profiles")
+    if os.path.isdir(sp):
+        for d in sorted(os.listdir(sp)):
+            if os.path.isdir(os.path.join(sp, d)) and d not in lokal:
+                erg.append((profil_anzeigename(os.path.join(sp, d)), d))
+    return erg
 
 
 def karten_archive(spielordner):

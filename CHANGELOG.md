@@ -1,5 +1,94 @@
 # Änderungen / Changelog
 
+## 0.2.0 – Early Access (2026-12)
+
+**Komplette Länder stehen jetzt auch in der Spielstatistik auf 100 %.** Geprüft mit allen 36 Ländern. Vorher blieben
+viele bei 99,9x % hängen, aus mehreren Gründen:
+
+- **DLC-Kennzeichen:** Kennzeichen an Stücken der Grundkarte wurden falsch gedeutet (z. B. galten tausende Stücke auf
+  dem Balkan als „Krone“, 25 in Deutschland als „Feldbinder“). Ohne dieses DLC fehlten sie. Für das Aufdecken von
+  Straßen zählt jetzt nur noch, aus welcher DLC-Kartendatei ein Stück stammt; Bedingungen (Städte, Aussichtspunkte,
+  Händler) prüfen weiter alles.
+- **Grenzsaum:** Spiel und Completionist rechnen Stücke an Grenzübergängen teils unterschiedlich zu. Beim kompletten
+  Land werden deshalb auch die Straßenstücke bis drei Schritte hinter der Grenze aufgedeckt; im Nachbarland kann so
+  ein kleiner Rest (meist unter 1 %, in kleinen Ländern einige Prozent) schon gelb sein.
+- **Karte genauer gelesen:** Kam die ID eines Straßenstücks in den Kartendaten zuerst als Verweis in einem anderen
+  Eintrag vor, hielt Completionist es für etwas anderes und ließ es aus (z. B. am Fähranleger Seyðisfjörður). Jetzt
+  zählt der Eintrag, dessen Begrenzung zu den Knoten passt. Objekte, die keine Straße sein sollen, sich aber einen
+  Kartenknoten mit einer Straße teilen, werden beim kompletten Land vorsorglich mit aufgedeckt.
+- **Neu einlesen:** Nach dem Update liest Completionist die Karte einmal neu ein. Solange steht oben rot „Karte wird
+  eingelesen (x %) – Aufdecken wartet“. Beim Einlesen entsteht `diagnose_karte.txt` im Datenordner (für
+  Fehlerberichte).
+
+**Rückgängig**
+
+- Die älteste Sicherung ließ sich nicht zurückholen („Datei nicht gefunden“). Behoben.
+- 20 statt 10 Sicherungen pro Spielstand.
+- Das Fenster sagt, dass man im Spiel erst ohne Speichern ins Hauptmenü geht und dann lädt; die Spalte heißt
+  „Stand (nach den Regeln von damals)“.
+
+**Bedienung und Aussehen**
+
+- **Ohne Installation:** zusätzlich `Completionist-x.y.z-portable.zip`. Das Programm erkennt diese Fassung und
+  zeigt bei Updates einen Link zur Download-Seite statt das Installationsprogramm zu laden.
+- **Ton statt Windows-Meldung:** Beim Aufdecken gibt es nur noch den Ton (an/aus unter Einstellungen → Programm).
+  Windows zeigt Benachrichtigungen nicht an, solange ein Spiel im Vollbild läuft.
+- **Spielstand-Auswahl:** Profil zuerst („ef · Completionist 2“), sortiert nach Profil und Name.
+- **Einrichtung neu starten** hat auf der ersten Seite einen Knopf „Abbrechen“ (nicht mehr mitten im Einlesen).
+- **Rückmeldungen:** Einstellungen zeigen kurz „✓ Gespeichert“, „Erneut suchen“ zeigt Uhrzeit und Anzahl der Profile.
+- **Nicht mittendrin beenden:** Während die Karte eingelesen oder ein Update geladen wird, lässt sich Completionist
+  nicht beenden. Schlägt das Einlesen fehl, kommt eine Meldung mit „Karte neu einlesen“ und „Einrichtung neu starten“.
+- **Autostart:** Klappt das Anlegen der Verknüpfung nicht, gibt es eine Meldung; Tipp zum Symbol hinter dem Pfeil.
+- **Hilfe (?)** zeigt die Version und einen Link zur Projektseite.
+- **Melden statt „Problem melden“:** Fehler, Wunsch, Hilfe/Frage oder Sonstiges, mit Pflicht-Beschreibung und Kennung
+  (z. B. F261212-CXRPKA). Senden per E-Mail an completionist@kainzbach.com – ohne GitHub-Konto – oder über GitHub.
+  Der Bericht enthält jetzt auch die Karten-Diagnose; bei Fehlern auf Wunsch den Spielstand.
+  Behoben: Unter Windows brach das Erstellen des Berichts mit einem Fehler ab.
+- **Alles löschen** in fünf Schritten (zwei Warnungen, Rückmeldung, Auswahl „Nur Daten“ oder „Daten und Programm“,
+  Abschied); „Daten und Programm“ startet die Windows-Deinstallation.
+- **Namensanfang ändern:** Vorher erklärt ein Fenster, was passiert, und zeigt, welche Spielstände der neue Name trifft;
+  bei sehr kurzen Namen, Autosaves oder vielen Treffern gibt es eine Warnung.
+- **Während des Einlesens** bleibt das Fenster auf der Übersicht (andere Reiter gesperrt) und flüssig.
+- **Steam Cloud:** Der Assistent nennt Cloud-Profile mit Namen und zeigt, wie man sie auf lokal umstellt.
+- **Flaggen überarbeitet:** echte Größe (3:2), rechts weich auslaufend, vereinfachte Wappen, wo sie Flaggen
+  unterscheiden (Kroatien, Slowakei, Slowenien, Serbien, Albanien, Montenegro, Nordmazedonien, Türkei, Kosovo,
+  Griechenland, Portugal, Spanien), dazu Union Jack, Schweizer Kreuz und Bosnien mit Sternen.
+- **Akzentfarben** nach dem Farbkreis sortiert, neu: Lime, Indigo, Grau. „Standard“ entfällt (wird zu Blau).
+- **Kategorie-Farben:** neue Standardfarben nach den Symbolen der Spielkarte; „Gesamt“ hat eine eigene, einstellbare
+  Farbe. Selbst gewählte Farben bleiben.
+- **Mod-Namen** mit Sonderzeichen (z. B. „—“) werden richtig angezeigt.
+- **Protokoll:** Geänderte Regeln werden mitgeschrieben.
+
+**Release und README**
+
+- Setup und ZIP mit Prüfsummen und GitHub-Build-Bescheinigung; Releases sind keine Vorab-Versionen mehr.
+- Neuer Kopf mit Bildern, „Was macht das?“, zwei Download-Wege, neue FAQ (u. a. ohne Karten-DLCs, Rückgängig).
+
+---
+
+**Complete countries now show 100 % in the game's statistics too** (checked with all 36 countries):
+
+- **DLC markers** on base-map pieces were misread (thousands of Balkan pieces counted as “Krone”); without that DLC
+  they were missing. Revealing roads now only checks which DLC map file a piece is from; conditions still check all.
+- **Border strip:** road pieces up to three steps across the border are revealed too; a small part of the
+  neighbouring country may already be yellow.
+- **Map read more accurately:** pieces whose ID first appeared as a reference elsewhere were skipped (e.g. the
+  Seyðisfjörður ferry). Objects sharing a map node with a road are revealed too, as a precaution.
+- **Read again:** after the update the map is read once; meanwhile a red notice shows at the top. A diagnosis file
+  `diagnose_karte.txt` is written for reports.
+
+**Undo:** the oldest backup can be restored again; 20 instead of 10 backups; the dialog says to go to the main menu
+without saving before loading.
+
+**Usage and look:** ZIP without installation; sound instead of Windows notifications; save selection shows the
+profile first; “Run setup again” can be cancelled on its first page; short “✓ Saved” / search feedback; no quitting
+while the map is read or an update downloads, and a clear message with retry if reading fails; autostart errors are
+reported; help shows the version and a link to the project page; “Report” for bugs, wishes, questions and other feedback by e-mail (no account) or GitHub, with a reference ID; “Delete everything” in five steps with optional uninstall; changing the name start asks first and lists the matching saves; while the map is read the window stays on the overview; Steam Cloud profiles named; flags reworked; new accent colours
+(lime, indigo, grey); new category colours with “Total”; mod names with special characters; rule changes logged.
+
+**Release and README:** setup and ZIP with checksums and build attestation, no longer pre-releases; new README
+header and FAQ.
+
 ## 0.1.0 – Beta (2026-12)
 
 Erste öffentliche Version / first public release.

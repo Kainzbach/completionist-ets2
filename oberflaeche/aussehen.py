@@ -7,11 +7,11 @@ import tkinter as tk
 from tkinter import ttk
 
 MODI = ("hell", "dunkel")
-AKZENTE = ("standard", "gruen", "blau", "lila", "rot", "orange", "tuerkis", "pink", "gelb")
+AKZENTE = ("rot", "orange", "gelb", "lime", "gruen", "tuerkis", "blau", "indigo", "lila", "pink", "grau")
+# Farbkreis, Grau am Ende. Voreinstellung: Blau.
 
 # Akzent: (Farbe hell, Farbe dunkel)
 AKZENT_FARBEN = {
-    "standard": ("#3b6fb6", "#6ea4e6"),
     "gruen": ("#3b7d23", "#7cc152"),
     "blau": ("#1f6fd1", "#5aa2f2"),
     "lila": ("#6a4bc4", "#a693f0"),
@@ -20,6 +20,9 @@ AKZENT_FARBEN = {
     "tuerkis": ("#00796f", "#4fd1c5"),
     "pink": ("#c2185b", "#f48fb1"),
     "gelb": ("#8a6d00", "#f2c94c"),
+    "lime": ("#4f7a00", "#b6e04a"),
+    "indigo": ("#3a3fb0", "#8a90ff"),
+    "grau": ("#55595f", "#b4b7bc"),
 }
 
 BASIS = {
@@ -52,14 +55,13 @@ def _mischen(a, b, anteil):
 
 
 class Palette:
-    def __init__(self, modus="hell", akzent="standard"):
+    def __init__(self, modus="hell", akzent="blau"):
         self.dunkel = modus == "dunkel"
         b = dict(BASIS["dunkel" if self.dunkel else "hell"])
-        akz = AKZENT_FARBEN.get(akzent, AKZENT_FARBEN["standard"])[1 if self.dunkel else 0]
+        akz = AKZENT_FARBEN.get(akzent, AKZENT_FARBEN["blau"])[1 if self.dunkel else 0]
         self.akzent = akz
-        if akzent != "standard":                      # leichter Farbton im Hintergrund
-            for k, anteil in (("bg", .07), ("karte", .04), ("zebra", .09), ("linie", .14), ("feld", .03)):
-                b[k] = _mischen(b[k], akz, anteil)
+        for k, anteil in (("bg", .07), ("karte", .04), ("zebra", .09), ("linie", .14), ("feld", .03)):
+            b[k] = _mischen(b[k], akz, anteil)                # leichter Farbton der Akzentfarbe im Hintergrund
         b["auswahl"] = _mischen(b["karte"], akz, .30)
         b["ok"] = "#7cc152" if self.dunkel else "#2e7d32"
         b["fehler"] = "#ff7b72" if self.dunkel else "#c62828"

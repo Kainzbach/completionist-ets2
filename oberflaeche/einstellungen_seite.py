@@ -2,19 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Reiter Einstellungen."""
-import os
+import logging, os
 import tkinter as tk
 from tkinter import colorchooser, messagebox, ttk
 
 from kern.regeln import STANDARD_PRAEFIX, STANDARD_REGELN
+from kern.waechter import finde_plaetze
 from oberflaeche import aussehen
 from oberflaeche.helfer import Rollrahmen, mitwachsen
 from spiel.dlc import DLC_NAMEN, KARTEN_DLCS
 from system.autostart import autostart_aktiv, autostart_setzen
 from system.pfade import daten_ordner, ordner_oeffnen
-from system.version import VERSION
+from system.spielsuche import finde_profile
+from system.version import ANZEIGE_VERSION
 from texte import texte as tx
 from texte.texte import tr
+
+log = logging.getLogger("completionist")
 
 
 class EinstellungenTeil:
@@ -24,6 +28,10 @@ class EinstellungenTeil:
         """Baut den Reiter neu auf: Sprache oben, darunter die ausklappbaren Abschnitte."""
         for w in self.t_einst.winfo_children():
             w.destroy()
+        kopf = ttk.Frame(self.t_einst)
+        kopf.pack(fill="x")
+        self.gespeichert_l = ttk.Label(kopf, text="", style="Klein.TLabel")   # kurz "✓ Gespeichert" nach Änderungen
+        self.gespeichert_l.pack(side="right", padx=8)
         rr = Rollrahmen(self.t_einst, hintergrund=self.p.bg)
         rr.pack(fill="both", expand=True)
         self.einst_rr = rr
@@ -32,7 +40,6 @@ class EinstellungenTeil:
         self.e.setdefault("einst_offen", ["e_bedingungen"])
         self._einst_sprache(f)
         for key, bauen in (("e_bedingungen", self._einst_bedingungen), ("e_spiel", self._einst_spiel),
-                           ("e_benachrichtigungen", self._einst_benachrichtigungen),
                            ("e_darstellung", self._einst_darstellung), ("e_programm", self._einst_programm),
                            ("e_daten", self._einst_daten)):
             bauen(self._einst_gruppe(f, key), pad)
@@ -114,6 +121,25 @@ class EinstellungenTeil:
         mitwachsen(risiko, padx=4, pady=(6, 0))
         self._risiko_zeigen(risiko)
 
+    def praefix_bestaetigen(self, alt, neu):
+        """Vor dem Ändern des Namensanfangs erklären, was passiert, und die Treffer zeigen. True = übernehmen."""
+        profile = {o: n for o, n, _i in finde_profile()}
+        treffer = finde_plaetze(list(profile), neu)
+        heikel = [n for _k, _p, o, n in treffer
+                  if os.path.basename(o).lower().startswith(("auto", "quick", "multiplayer"))]
+        warnung = len(neu) < 3 or bool(heikel) or len(treffer) > 10
+        zeilen = ["%s · %s" % (profile.get(p, os.path.basename(p)), n or os.path.basename(o))
+                  for _k, p, o, n in treffer[:15]]
+        if len(treffer) > 15:
+            zeilen.append("…")
+        text = tr("praefix_frage", alt, neu, len(treffer)) + "\n\n" + ("\n".join(zeilen) or tr("praefix_keine"))
+        if warnung:
+            text += "\n\n" + tr("praefix_warnung")
+        frage = messagebox.askyesno if not warnung else messagebox.askokcancel
+        if warnung:
+            return bool(frage(tr("e_praefix"), text, icon="warning", default="cancel", parent=self.root))
+        return bool(frage(tr("e_praefix"), text, icon="question", parent=self.root))
+
     def _einst_spiel(self, g, pad):
         """2. Spiel und Spielstände: Namensanfang, Spielordner, Kartenübersicht und DLCs."""
         ttk.Label(g, text=tr("e_praefix")).pack(**pad)
@@ -124,9 +150,22 @@ class EinstellungenTeil:
 
         def praefix(*_):
             w = pv.get().strip()
-            if w and w != self.e.get("praefix"):
-                self.e["praefix"] = w
-                self.speichern()
+            alt = self.e.get("praefix", STANDARD_PRAEFIX)
+            if not w:
+                pv.set(alt)
+                return
+            if w == alt or getattr(pe, "_fragt", False):
+                return
+            pe._fragt = True
+            try:
+                if self.praefix_bestaetigen(alt, w):
+                    self.e["praefix"] = w
+                    log.info("Namensanfang geaendert: %r -> %r", alt, w)
+                    self.speichern()
+                else:
+                    pv.set(alt)
+            finally:
+                pe._fragt = False
         pe.bind("<FocusOut>", praefix)
         pe.bind("<Return>", praefix)
         ttk.Separator(g).pack(fill="x", pady=8)
@@ -156,18 +195,8 @@ class EinstellungenTeil:
         self.neu_status.pack(**pad)
         self.neu_balken = ttk.Progressbar(g, maximum=1000)
 
-    def _einst_benachrichtigungen(self, g, pad):
-        """3. Ton und Windows-Benachrichtigung."""
-        for k in ("ton", "benachrichtigung"):
-            v = tk.BooleanVar(value=self.e.get(k, True))
-
-            def an(k=k, v=v):
-                self.e[k] = v.get()
-                self.speichern()
-            ttk.Checkbutton(g, text=tr("e_" + k), variable=v, command=an).pack(**pad)
-
     def _einst_darstellung(self, g, pad):
-        """4. Hell/Dunkel, Akzentfarbe, Balken, Flaggen, Kategorie-Farben."""
+        """3. Hell/Dunkel, Akzentfarbe, Balken, Flaggen, Kategorie-Farben."""
         z = ttk.Frame(g)
         z.pack(anchor="w")
         ttk.Label(z, text=tr("e_modus")).grid(row=0, column=0, sticky="w", padx=4, pady=2)
@@ -175,9 +204,10 @@ class EinstellungenTeil:
         mb.current(aussehen.MODI.index(self.e.get("modus", "hell")) if self.e.get("modus") in aussehen.MODI else 0)
         mb.grid(row=0, column=1, sticky="w", padx=4, pady=2)
         ttk.Label(z, text=tr("e_akzent")).grid(row=1, column=0, sticky="w", padx=4, pady=2)
-        ab = ttk.Combobox(z, values=[tr("akzent_" + a) for a in aussehen.AKZENTE], state="readonly", width=18)
-        ab.current(aussehen.AKZENTE.index(self.e.get("akzent", "standard"))
-                   if self.e.get("akzent") in aussehen.AKZENTE else 0)
+        ab = ttk.Combobox(z, values=[tr("akzent_" + a) for a in aussehen.AKZENTE], state="readonly", width=18,
+                          height=len(aussehen.AKZENTE))                 # alle Farben ohne Scrollen
+        ab.current(aussehen.AKZENTE.index(self.e.get("akzent", "blau"))
+                   if self.e.get("akzent") in aussehen.AKZENTE else aussehen.AKZENTE.index("blau"))
         ab.grid(row=1, column=1, sticky="w", padx=4, pady=2)
         balken = ("kategorie", "fortschritt")
         ttk.Label(z, text=tr("e_balken")).grid(row=2, column=0, sticky="w", padx=4, pady=2)
@@ -228,25 +258,28 @@ class EinstellungenTeil:
         ttk.Button(g, text=tr("e_farben_zurueck"), command=standard).pack(anchor="w", pady=(6, 0))
 
     def _einst_programm(self, g, pad):
-        """5. Autostart, Updates, Version."""
-        for k in ("autostart", "updates"):
+        """4. Autostart, Updates, Ton, Version."""
+        for k in ("autostart", "updates", "ton"):
             v = tk.BooleanVar(value=autostart_aktiv() if (k == "autostart" and os.name == "nt")
                               else self.e.get(k, k != "autostart"))
 
             def an(k=k, v=v):
                 self.e[k] = v.get()
-                if k == "autostart":
-                    autostart_setzen(v.get())
+                if k == "autostart" and os.name == "nt":
+                    if not autostart_setzen(v.get()) and v.get():
+                        v.set(False)
+                        self.e[k] = False
+                        messagebox.showerror(tr("fehler"), tr("autostart_fehler"), parent=self.root)
                 self.speichern()
             ttk.Checkbutton(g, text=tr("e_" + k), variable=v, command=an).pack(**pad)
         z = ttk.Frame(g)
         z.pack(anchor="w", pady=(8, 0))
-        ttk.Label(z, text=tr("e_version", VERSION), style="Klein.TLabel").pack(side="left", padx=4)
+        ttk.Label(z, text=tr("e_version", ANZEIGE_VERSION), style="Klein.TLabel").pack(side="left", padx=4)
         ttk.Button(z, text=tr("neu_titel"), command=lambda: self.neuigkeiten_zeigen(None)).pack(side="left",
                                                                                               padx=8)
 
     def _einst_daten(self, g, pad):
-        """6. Datenordner öffnen, alles löschen."""
+        """5. Datenordner öffnen, alles löschen."""
         z = ttk.Frame(g)
         z.pack(anchor="w")
         ttk.Button(z, text=tr("e_daten_ordner"), command=lambda: ordner_oeffnen(daten_ordner())).pack(

@@ -8,7 +8,7 @@ from system.pfade import json_lesen
 
 
 class Sicherungen:
-    def __init__(self, ordner, behalten=10):
+    def __init__(self, ordner, behalten=20):
         self.ordner = ordner
         self.behalten = behalten
 
@@ -17,7 +17,7 @@ class Sicherungen:
         os.makedirs(d, exist_ok=True)
         return d
 
-    def anlegen(self, schluessel, game_sii, beschreibung):
+    def anlegen(self, schluessel, game_sii, beschreibung, schonen=None):
         d = self._dir(schluessel)
         stempel = time.strftime("%Y%m%d-%H%M%S")
         # gleiche Sekunde: fortlaufend nummerieren, immer höher als die vorhandenen (nie eine Lücke füllen,
@@ -30,6 +30,8 @@ class Sicherungen:
             json.dump({"zeit": time.strftime("%Y-%m-%d %H:%M:%S"), **beschreibung}, fh, ensure_ascii=False)
         alle = self.liste(schluessel)
         for _, pfad, _ in alle[self.behalten:]:
+            if schonen and os.path.normcase(os.path.abspath(pfad)) == os.path.normcase(os.path.abspath(schonen)):
+                continue                       # die Sicherung, die gerade zurückgeholt wird, nicht löschen
             for p in (pfad, pfad[:-4] + ".json"):
                 try:
                     os.remove(p)

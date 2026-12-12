@@ -4,13 +4,13 @@
 
 Aufruf:  python -m unittest discover -s tests -v
 """
-import os, shutil, struct, sys, tempfile, unittest
+import json, os, shutil, struct, sys, tempfile, time, unittest
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER))
 from kern import aufdecken, kartenindex, regeln, sicherungen, waechter  # noqa: E402
 from spiel import defs, dlc, karte, spielstand as sst  # noqa: E402
-from system import einzelstart, updates  # noqa: E402
+from system import einzelstart, konfig, pfade, spielsuche, updates  # noqa: E402
 
 U = lambda n: (1 << 62) + n
 LAND_ID = 26
@@ -417,7 +417,7 @@ class Test(unittest.TestCase):
         self.assertIn("bbb.beta {\n discovered: false", neu)        # andere Stadt bleibt
         self.assertEqual(len(neu), len(firmen) - 1)                 # nur false -> true
 
-    def test_sicherungen_behalten_zehn(self):
+    def test_sicherungen_behalten(self):
         o = os.path.join(self.tmp, "sicherungen_test")
         g = os.path.join(self.tmp, "sich_game.sii")
         open(g, "w").write("SiiNunit\n{\n}\n")
@@ -428,6 +428,156 @@ class Test(unittest.TestCase):
         self.assertEqual(len(liste), 10)
         self.assertEqual(liste[0][2]["nr"], 12)                      # neueste zuerst
         self.assertEqual(len([f for f in os.listdir(os.path.join(o, "profil__1")) if f.endswith(".json")]), 10)
+
+    def test_aelteste_sicherung_zurueckholen(self):
+        # Sind alle Plaetze voll, darf das Sichern vor dem Zurueckholen die gewaehlte (aelteste) nicht loeschen
+        o = os.path.join(self.tmp, "sich_voll")
+        g = os.path.join(self.tmp, "sich_voll_game.sii")
+        sich = sicherungen.Sicherungen(o, behalten=20)
+        for i in range(20):
+            open(g, "w").write("stand %d" % i)
+            sich.anlegen("p/1", g, {"art": "test", "nr": i})
+        aelteste = sich.liste("p/1")[-1][1]
+        self.assertEqual(open(aelteste).read(), "stand 0")
+        open(g, "w").write("jetzt")
+        sich.anlegen("p/1", g, {"art": "vor_zurueckholen"}, schonen=aelteste)
+        self.assertTrue(os.path.isfile(aelteste))
+        self.assertEqual(sicherungen.Sicherungen(o).behalten, 20)
+
+    def test_eintrag_ueber_begrenzung(self):
+        # Ein Verweis auf die ID mit zufaellig gueltiger Typnummer davor darf den echten Eintrag nicht verdecken
+        uid = U(42)
+        verweis = struct.pack("<IQ", 6, uid) + struct.pack("<10f", *([5.0e6] * 10)) + b"\0" * 20
+        echt = item(3, uid, bbox=(90, 0, 190, 0, 0, 110, 0, 210, 0, 0))
+        d = b"\0" * 20 + verweis + echt
+        q, erster = karte.waehle_eintrag(d, uid, [(100.0, 200.0)], len(d))
+        self.assertEqual(struct.unpack_from("<I", d, q - 4)[0], 3)
+        self.assertEqual(struct.unpack_from("<I", d, erster - 4)[0], 6)
+        # ist der erste Treffer schon eine Strasse, bleibt er, auch wenn spaeter etwas anderes passt
+        garage = struct.pack("<IQ", 22, uid) + struct.pack("<10f", 90, 0, 190, 0, 0, 110, 0, 210, 0, 0) + b"\0" * 20
+        d3 = b"\0" * 20 + item(3, uid) + garage
+        q3, _ = karte.waehle_eintrag(d3, uid, [(100.0, 200.0)], len(d3))
+        self.assertEqual(struct.unpack_from("<I", d3, q3 - 4)[0], 3)
+        # passt keine Begrenzung, bleibt es beim ersten Treffer
+        q2, _ = karte.waehle_eintrag(d, uid, [(9000.0, 9000.0)], len(d))
+        self.assertEqual(q2, erster)
+
+    def test_kennzeichen_nur_fuer_bedingungen(self):
+        # Stueck 1: Grundkarte mit Kennzeichen "krone" -> wird trotzdem aufgedeckt
+        # Stueck 2: aus der DLC-Kartendatei eut2_fr -> ohne das DLC nicht; Video 3 mit Kennzeichen -> keine Bedingung
+        idx = {"req_tab": [frozenset({"krone"}), frozenset({"eut2_fr"})], "req": {1: 0, 2: 1, 3: 0},
+               "req_datei": {2: 1}, "trophaeen_dlc": {}, "stadt_req": {}, "staedte": {"a": [1, 2]},
+               "laender": {"x": {"id": 1, "staedte": ["a"], "trophaeen": None, "videos": [3], "video_stadt": {},
+                                 "haendler": [], "agenturen": [], "versteckt": [], "versteckt_stadt": {},
+                                 "alle": [1, 2], "saum": [], "verdacht": []}}}
+        a = kartenindex.sicht(idx, set())
+        self.assertEqual(a["laender"]["x"]["alle"], [1])
+        self.assertEqual(a["laender"]["x"]["videos"], [])
+        self.assertEqual(a["staedte"]["a"], [1])
+        b = kartenindex.sicht(idx, {"eut2_fr", "krone"})
+        self.assertEqual(b["laender"]["x"]["alle"], [1, 2])
+        self.assertEqual(b["laender"]["x"]["videos"], [3])
+
+    def test_meldung_kennung_und_bericht(self):
+        from system import bericht
+        import random, zipfile
+        k = bericht.neue_kennung("F", jetzt=time.mktime((2026, 12, 12, 14, 0, 0, 0, 0, -1)), zufall=random.Random(1))
+        self.assertRegex(k, r"^F261212-[ACDEFHJKMNPRTUVWXY]{6}$")
+        self.assertEqual(bericht.betreff(k), "Completionist – %s; v%s" % (k, bericht.VERSION))
+        self.assertIn("completionist%40kainzbach.com", bericht.mail_url("a b", "c").replace("@", "%40"))
+        stand = os.path.join(self.tmp, "stand_game.sii")
+        open(stand, "w").write("SiiNunit")
+        p = bericht.problembericht(os.path.join(self.tmp, "berichte"), "Text", k, (stand, [stand]))
+        self.assertTrue(p.endswith("Completionist_%s.zip" % k))
+        namen = zipfile.ZipFile(p).namelist()
+        self.assertIn("spielstand/aktuell_game.sii", namen)
+        self.assertIn("system.txt", namen)
+
+    def test_verdaechtige(self):
+        # 2 = 'Gebaeude' teilt einen Knoten mit Strasse 1 -> verdaechtig; Schild 3 haengt an nichts -> nicht
+        k = {"typen": {1: 3, 2: 2, 3: 36, 4: 2}, "pos": {1: [(0, 0)], 2: [(1, 1)], 3: [(2, 2)], 4: [(3, 3)]},
+             "kanten": {(1, 2), (4, 3)}}
+        self.assertEqual(kartenindex._verdaechtige(k), {2})
+
+    def test_karten_diagnose(self):
+        karte, defs = baue_testwelt(os.path.join(self.tmp, "diag"))
+        zeilen = []
+        kartenindex.baue_index(karte, defs, diagnose=zeilen)
+        text = "\n".join(zeilen)
+        self.assertIn("== Objektarten ==", text)
+        self.assertIn("== Objekte je Land ==", text)
+        self.assertNotIn("Diagnose fehlgeschlagen", text)
+
+    def test_grenzsaum(self):
+        # A1-A2 gehoeren zu Land 1, B1..B5 zu Land 2 als Kette: Saum = 3 Schritte hinter der Grenze
+        nachbarn = {"A1": {"A2"}, "A2": {"A1", "B1"}, "B1": {"A2", "B2"}, "B2": {"B1", "B3"},
+                    "B3": {"B2", "B4"}, "B4": {"B3", "B5"}, "B5": {"B4"}}
+        land_von = {"A1": {1}, "A2": {1}, "B1": {2}, "B2": {2}, "B3": {2}, "B4": {2}, "B5": {2}}
+        self.assertEqual(kartenindex._grenzsaum(["A1", "A2"], nachbarn, land_von, 1), {"B1", "B2", "B3"})
+        self.assertEqual(kartenindex._grenzsaum(["B1", "B2", "B3", "B4", "B5"], nachbarn, land_von, 2),
+                         {"A2", "A1"})
+
+    def test_saum_wird_mit_aufgedeckt(self):
+        ans = {"staedte": {}, "laender": {"x": {"staedte": ["alpha"], "alle": [U(6)], "saum": [U(7)], "verdacht": [U(77)],
+                                              "trophaeen": None, "videos": [], "haendler": [], "agenturen": [],
+                                              "versteckt": [], "versteckt_stadt": {}, "versteckt_ohne": [],
+                                              "video_stadt": {}, "id": LAND_ID}}}
+        r = {"bedingungen": {k: False for k in regeln.STANDARD_REGELN["bedingungen"]}}
+        neu, _, la, _ = aufdecken.bearbeite(spielstand(["alpha"]), ans, set(), r)
+        f = regeln.Fortschritt(neu, set())
+        self.assertEqual(la, ["x"])
+        self.assertIn(U(7), f.entdeckt)
+        self.assertIn(U(77), f.entdeckt)
+
+    def test_ton_einstellung(self):
+        """Ton ist an/aus; Stufen-Werte und die frühere Benachrichtigungs-Einstellung werden aufgeräumt."""
+        alt = os.environ.get("LOCALAPPDATA")
+        os.environ["LOCALAPPDATA"] = os.path.join(self.tmp, "einst_test")
+        try:
+            os.makedirs(konfig.daten_ordner(), exist_ok=True)
+            pfad = os.path.join(konfig.daten_ordner(), "einstellungen.json")
+            for gespeichert, erwartet in ((True, True), (False, False), ("alles", True), ("laender", True),
+                                          ("nie", False)):
+                with open(pfad, "w", encoding="utf-8") as fh:
+                    json.dump({"ton": gespeichert, "benachrichtigung": True}, fh)
+                e = konfig.einstellungen_laden()
+                self.assertIs(e["ton"], erwartet)
+                self.assertNotIn("benachrichtigung", e)
+        finally:
+            if alt is None:
+                os.environ.pop("LOCALAPPDATA", None)
+            else:
+                os.environ["LOCALAPPDATA"] = alt
+
+    def test_sonderzeichen_in_mod_namen(self):
+        self.assertEqual(sst.sii_text(r"Real Icons \xe2\x80\x94 Trucks"), "Real Icons \u2014 Trucks")
+        self.assertEqual(sst.sii_text(r"M\xc3\xbcnchen"), "M\u00fcnchen")
+        self.assertEqual(sst.sii_text("ohne"), "ohne")
+        self.assertEqual(sst.sii_text(r"kaputt \xff"), r"kaputt \xff")    # kein gültiges UTF-8: unverändert
+
+    def test_zip_fassung_erkennen(self):
+        """Ohne Deinstallationsprogramm neben der exe = ZIP-Fassung."""
+        d = os.path.join(self.tmp, "tragbar")
+        os.makedirs(d, exist_ok=True)
+        exe = os.path.join(d, "Completionist.exe")
+        open(exe, "w").close()
+        self.assertTrue(pfade.ist_tragbar(exe))
+        open(os.path.join(d, "unins000.exe"), "w").close()
+        self.assertFalse(pfade.ist_tragbar(exe))
+        self.assertFalse(pfade.ist_tragbar())          # aus dem Quellcode gestartet
+
+    def test_cloud_profile_finden(self):
+        """Cloud-Profile über den lokalen Teil in steam_profiles; nach dem Umstellen (auch unter profiles) nicht mehr."""
+        alt = spielsuche.dokumente_ordner
+        spielsuche.dokumente_ordner = lambda: os.path.join(self.tmp, "heim", "Documents")
+        try:
+            basis = os.path.join(spielsuche.dokumente_ordner(), "Euro Truck Simulator 2")
+            os.makedirs(os.path.join(basis, "steam_profiles", "416e6e61"))           # "Anna"
+            os.makedirs(os.path.join(basis, "steam_profiles", "426f62"))             # "Bob"
+            os.makedirs(os.path.join(basis, "profiles", "426f62", "save"))
+            self.assertEqual(spielsuche.finde_cloud_profile(), [("Anna", "416e6e61")])
+        finally:
+            spielsuche.dokumente_ordner = alt
 
     def test_texte_vollstaendig(self):
         from texte import texte

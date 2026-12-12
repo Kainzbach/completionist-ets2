@@ -198,22 +198,23 @@ class UebersichtTeil:
         self.tabelle_zeigen()
 
     def _flaggen_zelle(self, z, land, text, farbe, bg, schrift):
-        """Laender-Zelle mit Flaggenfarben links, die vor dem Namen auslaufen."""
+        """Laender-Zelle: Flagge in echter Groesse (rechts weich auslaufend), dahinter der Name."""
         import tkinter.font as tkfont
         f = tkfont.Font(family=schrift[0], size=schrift[1], weight="bold")
         h = f.metrics("linespace") + 10
-        w = f.measure(text) + 62
+        fb = flaggen.flaggen_breite(h - 2)
+        w = f.measure(text) + fb + 12
         c = tk.Canvas(z, width=w, height=h, highlightthickness=0, borderwidth=0, background=bg)
         c.pack(fill="both", expand=True, padx=(0, 0), pady=0)
         schl = (land, bg, h)
         bilder = self.__dict__.setdefault("_flaggen_bilder", {})
         if schl not in bilder:
-            bild = tk.PhotoImage(width=62, height=h)
+            bild = tk.PhotoImage(width=fb, height=h)
             if flaggen.FLAGGEN.get(land):
-                bild.put(flaggen.verlauf(land, 62, h, bg))
+                bild.put(flaggen.verlauf(land, h, bg))
             bilder[schl] = bild
         c.create_image(0, 0, image=bilder[schl], anchor="nw")
-        c.create_text(48, h // 2, text=text, anchor="w", fill=farbe, font=f)
+        c.create_text(fb + 8, h // 2, text=text, anchor="w", fill=farbe, font=f)
         c._schrift = f            # Schrift-Objekt am Leben halten, sonst faellt die Schrift zurueck
 
     def tabelle_zeigen(self):
@@ -242,7 +243,7 @@ class UebersichtTeil:
             return z
 
         # Kopfzeile: anklickbar zum Sortieren, ▲/▼ an der aktiven Spalte
-        kopf = [("land", tr("sp_land"), p.text2, ""), ("gesamt", tr("sp_gesamt"), p.ok, "● ")] + \
+        kopf = [("land", tr("sp_land"), p.text2, ""), ("gesamt", tr("sp_gesamt"), self.farben["gesamt"], "● ")] + \
                [(feld, tr(key), self.farben[farbe], "● ") for feld, key, farbe in self.SPALTEN]
         for j, (sp, name, farbe, punkt) in enumerate(kopf):
             z = zelle(0, j, p.karte)
@@ -297,7 +298,8 @@ class UebersichtTeil:
                     if aus:
                         fuell = p.text2
                     elif feld == "gesamt" or self.e.get("balken") == "fortschritt":
-                        fuell = self.fortschritt_farbe(anteil) if self.e.get("balken") == "fortschritt" else p.ok
+                        fuell = self.fortschritt_farbe(anteil) if self.e.get("balken") == "fortschritt" \
+                            else self.farben["gesamt"]
                     else:
                         fuell = self.farben[farbe]
                     c.create_rectangle(0, 0, max(2, int(40 * min(1.0, anteil))), 7, outline="", fill=fuell)

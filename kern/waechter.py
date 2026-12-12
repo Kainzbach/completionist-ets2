@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Überwachung: findet Completionist-Speicherstände, prüft sie nach jedem Speichern und deckt auf."""
-import logging, hashlib, json, os, shutil, time
+import logging, hashlib, json, os, time
 
 from kern.aufdecken import bearbeite
 from kern.kartenindex import sicht
@@ -301,8 +301,13 @@ class Waechter:
                     meta.update(zusammenfassung(f0, stand(f0, ans0, self.regeln())))
                 except Exception:
                     log.warning("%s: Stand vor dem Zurueckholen nicht lesbar", key, exc_info=True)
-                self.sich.anlegen(key, g, meta)
-                shutil.copy2(sicherung_pfad, g)
+                with open(sicherung_pfad, "rb") as fh:     # erst lesen: das Anlegen unten räumt alte Sicherungen auf
+                    daten = fh.read()
+                self.sich.anlegen(key, g, meta, schonen=sicherung_pfad)
+                tmp = g + ".neu"
+                with open(tmp, "wb") as fh:
+                    fh.write(daten)
+                os.replace(tmp, g)
                 os.utime(g, None)
                 text = lese_spielstand(g)
                 self.zustand[key] = {"hash": _hash(text), "bearbeitet": True,

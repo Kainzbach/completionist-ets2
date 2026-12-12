@@ -31,7 +31,8 @@ def bearbeite(text, ansicht, album, regeln):
         if not any(s in f.besucht for s in ld["staedte"]) or land_fehlt(ld, f, regeln):
             continue
         n = 0
-        for o in ld["alle"]:
+        # Saum: Grenzstücke der Nachbarn; Verdacht: wohl falsch eingeordnete Straßen (teilen Knoten mit Straßen)
+        for o in list(ld["alle"]) + list(ld.get("saum", [])) + list(ld.get("verdacht", [])):
             if o not in entdeckt:
                 entdeckt.add(o)
                 neu.append(o)
