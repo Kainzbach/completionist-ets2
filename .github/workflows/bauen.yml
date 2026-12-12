@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write        # Build-Bescheinigung / build attestation
+  attestations: write
 
 jobs:
   windows:
@@ -34,6 +36,10 @@ jobs:
       - name: Symbol erzeugen / create icon
         run: python -c "from oberflaeche.helfer import symbol_bild; symbol_bild(256).save('completionist.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
 
+      - name: Testbuild kennzeichnen (nicht bei Tag v*) / mark test build (not for tags)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: python -c "open('system/build_info.py','w').write('BUILD = %r\n' % '${{ github.sha }}'[:7])"
+
       - name: Programm bauen (Ordner) / build program (folder)
         run: >
           pyinstaller --onedir --windowed --noupx --name Completionist --icon completionist.ico
@@ -48,6 +54,20 @@ jobs:
           if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
           Get-Content selbsttest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: ZIP-Fassung packen und pruefen / pack and check ZIP version
+        shell: pwsh
+        run: |
+          $v = python -c "from system.version import VERSION; print(VERSION)"
+          $zip = "dist\Completionist-$v-portable.zip"
+          Compress-Archive -Path dist\Completionist -DestinationPath $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\ZTest"
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\ZTest\Completionist\Completionist.exe" -ArgumentList "--selbsttest","$PWD\selbsttest_zip.txt" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
+          Get-Content selbsttest_zip.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Select-String -Path selbsttest_zip.txt -Pattern "Fassung: tragbar" -Quiet)) { Write-Host "ZIP-Fassung nicht erkannt"; exit 1 }
 
       - name: Inno Setup installieren / install Inno Setup
         run: choco install innosetup --version=6.7.1 -y --no-progress --allow-downgrade
@@ -75,6 +95,7 @@ jobs:
           if (-not $p.WaitForExit(300000)) { Write-Host "Zeitueberschreitung"; exit 1 }
           Get-Content selbsttest2.txt
           if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Select-String -Path selbsttest2.txt -Pattern "Fassung: installiert" -Quiet)) { Write-Host "Installierte Fassung nicht erkannt"; exit 1 }
           # Update ueber die vorhandene Installation (zweiter Durchlauf)
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOSTART=1","/DIR=$env:RUNNER_TEMP\CTest" -PassThru
           $null = $p.Handle
@@ -90,14 +111,19 @@ jobs:
           if (Test-Path "$env:RUNNER_TEMP\CTest\Completionist.exe") { Write-Host "Deinstallation unvollstaendig"; exit 1 }
           Write-Host "Installation und Deinstallation OK"
 
-      - name: Pruefsumme / checksum
+      - name: Pruefsummen / checksums
         shell: pwsh
         run: |
           $name = "Completionist-Setup-$env:VERSION.exe"
           $h = (Get-FileHash "dist\$name" -Algorithm SHA256).Hash.ToLower()
           "$h  $name" | Out-File -Encoding ascii "dist\$name.sha256"
           "SHA256=$h" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          Write-Host "SHA-256: $h"
+          Write-Host "SHA-256 Setup: $h"
+          $zname = "Completionist-$env:VERSION-portable.zip"
+          $z = (Get-FileHash "dist\$zname" -Algorithm SHA256).Hash.ToLower()
+          "$z  $zname" | Out-File -Encoding ascii "dist\$zname.sha256"
+          "SHA256_ZIP=$z" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "SHA-256 ZIP: $z"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -105,22 +131,35 @@ jobs:
           path: |
             dist/Completionist-Setup-*.exe
             dist/Completionist-Setup-*.exe.sha256
+            dist/Completionist-*-portable.zip
+            dist/Completionist-*-portable.zip.sha256
             TESTLISTE.md
 
       - name: Release (nur bei Tag v*) / release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          # Version 0.x = Beta (Vorab-Version); eigener Text im Release bleibt, Prüfsumme wird angehängt
-          prerelease: ${{ startsWith(env.VERSION, '0.') }}
+          # eigener Text im Release bleibt, Prüfsummen werden angehängt
           append_body: true
           files: |
             dist/Completionist-Setup-*.exe
             dist/Completionist-Setup-*.exe.sha256
+            dist/Completionist-*-portable.zip
+            dist/Completionist-*-portable.zip.sha256
           body: |
-            **SHA-256:** `${{ env.SHA256 }}`
+            ---
+            **Setup:** `Completionist-Setup-${{ env.VERSION }}.exe` · SHA-256 `${{ env.SHA256 }}` · [VirusTotal](https://www.virustotal.com/gui/file/${{ env.SHA256 }})
+            **Ohne Installation / no installation:** `Completionist-${{ env.VERSION }}-portable.zip` · SHA-256 `${{ env.SHA256_ZIP }}` · [VirusTotal](https://www.virustotal.com/gui/file/${{ env.SHA256_ZIP }})
 
-            Prüfen / verify: `Get-FileHash .\Completionist-Setup-${{ env.VERSION }}.exe`
-            VirusTotal: https://www.virustotal.com/gui/file/${{ env.SHA256 }}
+            Prüfen / verify: `Get-FileHash .\<Datei>` · Herkunft / provenance: `gh attestation verify <Datei> -R ${{ github.repository }}`
 
             Änderungen: siehe CHANGELOG.md · Changes: see CHANGELOG.md
+
+      - name: Build-Bescheinigung (nur bei Tag v*) / build attestation (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true      # darf das fertige Release nie verhindern
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/Completionist-Setup-*.exe
+            dist/Completionist-*-portable.zip
