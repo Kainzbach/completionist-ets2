@@ -39,7 +39,7 @@ Einmal durch Eindhoven gefahren → Completionist deckt die ganze Stadt auf.
 **Video (81 s):** Fahrt Bologna – Ancona – Split – Sarajevo, speichern, Completionist prüft, laden.
 *Drive Bologna – Ancona – Split – Sarajevo, save, Completionist checks, load.*
 
-https://github.com/user-attachments/assets/48761ffe-2743-499a-aa2c-2699d478be78
+https://github.com/user-attachments/assets/ad34b643-0928-4aa5-bd8f-4b43848a5616
 
 Graues Stück bei Sarajevo? Das liegt an den Kartendaten des Spiels, nicht an einem Fehler in Completionist –
 [warum das so ist](#faq-grau).
