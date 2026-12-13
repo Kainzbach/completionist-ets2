@@ -7,10 +7,12 @@
 
 > [!NOTE]
 > **Early Access:** Completionist ist fertig benutzbar und wird weiterentwickelt. Vor jeder Änderung wird der
-> Spielstand gesichert. Fehler, Wünsche und Fragen bitte über **Melden** im Programm.
+> Spielstand gesichert. Fehler, Wünsche und Fragen bitte über **Melden** im Programm. **Tester gesucht:** Bisher
+> ist alles auf einem PC getestet – sieht bei dir etwas komisch aus oder bleibt ein Land unter 100 %, melde es bitte.
 >
 > **Early Access:** Completionist is ready to use and still being developed. Your save is backed up before every
-> change. Please send bugs, wishes and questions via **Report** in the program.
+> change. Please send bugs, wishes and questions via **Report** in the program. **Testers wanted:** so far
+> everything has been tested on one PC – if something looks odd or a country stays below 100 %, please report it.
 
 > [!IMPORTANT]
 > **Du hast 0.1.0 oder 0.2.0?** Diese Versionen zeigen wegen eines Fehlers kein Update an. Bitte einmal von Hand
@@ -33,6 +35,16 @@ Einmal durch Eindhoven gefahren → Completionist deckt die ganze Stadt auf.
 | ![Island](docs/bilder/island.png) | ![Ungarn](docs/bilder/ungarn.png) |
 
 ![Übersicht / overview](docs/bilder/uebersicht.png)
+
+**Video (81 s):** Fahrt Bologna – Ancona – Split – Sarajevo, speichern, Completionist prüft, laden.
+*Drive Bologna – Ancona – Split – Sarajevo, save, Completionist checks, load.*
+
+<!-- VIDEO: Diese Zeile im GitHub-Editor markieren und die Datei completionist_video_github.mp4 hierher ziehen. -->
+
+Graues Stück bei Sarajevo? Das liegt an den Kartendaten des Spiels, nicht an einem Fehler in Completionist –
+[warum das so ist](#faq-grau).
+*Grey bit near Sarajevo? That comes from the game's map data, not from a bug in Completionist –
+[why that is](#faq-grey).*
 
 ---
 
@@ -304,6 +316,15 @@ aber als versteckt markiert. Das Spiel zeigt dort keinen Namen und zählt sie ni
 auch von 14 Städten in Island). Completionist lässt solche Orte deshalb weg. Welche das sind, steht nach dem
 Einlesen im Protokoll.
 
+<a id="faq-grau"></a>
+**Warum bleiben direkt neben einer aufgedeckten Stadt graue Straßenstücke?** Das liegt an den Kartendaten des
+Spiels, nicht an einem Fehler in Completionist. Jede Stadt hat in ETS2 eine unsichtbare Stadtfläche. Completionist
+deckt genau das auf, was darin liegt: Straßen, Kreuzungen, Plätze und Firmengelände. Liegt ein Stück knapp
+außerhalb – etwa eine Einfahrt am Stadtrand oder eine Autobahn, die an der Stadt vorbeiführt –, gehört es für das
+Spiel nicht zur Stadt und bleibt grau. Es wird aufgedeckt, wenn du es fährst oder wenn das Land nach deinen
+Bedingungen komplett ist. Beispiel aus dem Video: Bei Sarajevo sind alle 634 Teile der Stadt aufgedeckt; das graue
+Stück unten links liegt außerhalb der Stadtfläche.
+
 **Warum zählen manche versteckten Straßen nicht, obwohl der Haken an ist?** In den Spieldaten gibt es einzelne versteckte Straßenstücke, die an
 keinem Ende an eine andere Straße oder Kreuzung angeschlossen sind – Reststücke, auf die man nicht fahren kann.
 Würden sie zählen, könnte das Land nie komplett werden. Completionist lässt solche Einzelstücke deshalb weg; wenn das
@@ -318,7 +339,8 @@ Warschau, Lissabon, Bukarest, Stockholm, Bern, Belgrad, Bratislava, Ljubljana, M
 große Garage (voll ausgebaut), nicht die kleine.
 
 **Ist das Schummeln?** Du entscheidest. Completionist deckt nur auf, was du dir nach den Regeln verdient hast,
-und die Regeln kannst du selbst festlegen.
+und die Regeln kannst du selbst festlegen. Mit der Bedingung „versteckte Straßen“ ist es sogar strenger als das
+Spiel: ETS2 zählt diese Straßen gar nicht, Completionist verlangt, dass du sie selbst fährst.
 
 **Werden Daten gesendet?** Nein. Keine Telemetrie. Die einzigen Verbindungen sind GitHub (Extractor laden,
 Update-Prüfung). Nur wenn du selbst **Melden** benutzt, schickst du einen Bericht – per E-Mail oder GitHub.
@@ -607,6 +629,14 @@ countryside, that city may be 30 or 50 km away.
 marked as hidden. The game shows no name there and never counts them as visited (that's why SCS speaks of 14 cities
 in Iceland). Completionist leaves such places out; the log lists them after reading the map.
 
+<a id="faq-grey"></a>
+**Why do grey road pieces stay right next to a revealed city?** That comes from the game's map data, not from a
+bug in Completionist. Every city in ETS2 has an invisible city area. Completionist reveals exactly what lies inside
+it: roads, junctions, squares and company sites. If a piece is just outside – like an entrance at the edge of town
+or a motorway passing by – the game doesn't count it as part of the city, so it stays grey. It gets revealed when
+you drive it or when the country is complete under your conditions. Example from the video: in Sarajevo all 634
+parts of the city are revealed; the grey bit at the bottom left lies outside the city area.
+
 **Why don't some hidden roads count even with the box ticked?** The game data contains single hidden road pieces that aren't connected to
 any other road or junction at either end – leftovers you can't drive on. If they counted, the country could never be
 completed. Completionist leaves out such isolated pieces; once the country is complete they're revealed anyway. The
@@ -620,7 +650,8 @@ Stockholm, Bern, Belgrade, Bratislava, Ljubljana, Madrid and Budapest. For Turke
 garage doesn't apply because those cities aren't in the game. Only the large (fully upgraded) garage counts.
 
 **Is this cheating?** Your call. Completionist only reveals what you've earned under the rules – and you set the
-rules.
+rules. With the “hidden roads” condition it's even stricter than the game: ETS2 doesn't count those roads at all,
+Completionist makes you drive them yourself.
 
 **Is any data sent?** No. No telemetry. The only connections are to GitHub (extractor download, update check).
 
