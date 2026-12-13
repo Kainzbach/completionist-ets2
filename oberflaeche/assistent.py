@@ -128,13 +128,12 @@ class AssistentTeil:
         self._a_titel(f, "a2_titel")
         self._wozu_inhalt(f)
 
-    def _wozu_inhalt(self, f, mit_windows=True):
+    def _wozu_inhalt(self, f):
         rr = Rollrahmen(f)
         rr.pack(fill="both", expand=True)
         self._text(rr.innen, tr("wozu_text"))
-        if mit_windows:
-            ttk.Separator(rr.innen).pack(fill="x", pady=8)
-            self._windows_hinweis(rr.innen)
+        ttk.Separator(rr.innen).pack(fill="x", pady=8)
+        self._windows_hinweis(rr.innen)
 
     def _windows_hinweis(self, f, sha=None):
         self._text(f, tr("windows_hinweis"), style="Klein.TLabel")
@@ -327,7 +326,7 @@ class AssistentTeil:
                     self.index = idx
                     self.einlesen_laeuft = False
                     self.status_anzeige()
-                    if not (getattr(self, "a6_balken", None) and self.a6_balken.winfo_exists()):
+                    if not self.da("a6_balken"):
                         # Einrichtungsseite gibt es nicht mehr: Ergebnis trotzdem übernehmen
                         _sicht_cache.clear()
                         self.waechter_starten()
@@ -345,7 +344,7 @@ class AssistentTeil:
                 def schlecht():
                     self.einlesen_laeuft = False
                     self.status_anzeige()
-                    if not (getattr(self, "a6_status", None) and self.a6_status.winfo_exists()):
+                    if not self.da("a6_status"):
                         self.einlesen_fehlgeschlagen(m)
                         return
                     self.a6_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
@@ -355,7 +354,7 @@ class AssistentTeil:
         threading.Thread(target=arbeit, daemon=True).start()
 
     def _a6_fs(self, anteil, info):
-        if getattr(self, "a6_balken", None) and self.a6_balken.winfo_exists():
+        if self.da("a6_balken"):
             self.a6_balken["value"] = int(anteil * 1000)
             self.a6_status.configure(text=self._fortschritt_text(info), foreground=self.p.text)
 

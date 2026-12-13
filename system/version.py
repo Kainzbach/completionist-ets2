@@ -8,7 +8,7 @@ import re
 APP = "Completionist"
 
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 # Testbuilds: die Bau-Pipeline legt system/build_info.py mit der Commit-Kennung an (nicht bei Releases).
 try:

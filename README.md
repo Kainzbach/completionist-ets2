@@ -12,6 +12,15 @@
 > **Early Access:** Completionist is ready to use and still being developed. Your save is backed up before every
 > change. Please send bugs, wishes and questions via **Report** in the program.
 
+> [!IMPORTANT]
+> **Du hast 0.1.0 oder 0.2.0?** Diese Versionen zeigen wegen eines Fehlers kein Update an. Bitte einmal von Hand
+> die [neueste Version](../../releases/latest) installieren (einfach drüber, Einstellungen bleiben). Ab 0.2.1 kommen
+> Updates wieder automatisch.
+>
+> **Using 0.1.0 or 0.2.0?** Because of a bug these versions don't show updates. Please install the
+> [latest version](../../releases/latest) once by hand (just over the old one, settings are kept). From 0.2.1 on,
+> updates come automatically again.
+
 Einmal durch Eindhoven gefahren → Completionist deckt die ganze Stadt auf.
 *Drove through Eindhoven once → Completionist reveals the whole city.*
 
@@ -83,7 +92,7 @@ nutze Completionist erst, nachdem du diese Erfolge selbst erreicht hast, oder in
 ### Voraussetzungen
 
 - Windows 10 oder 11
-- Euro Truck Simulator 2 (Steam)
+- Euro Truck Simulator 2 (Steam), getestet mit Version 1.62
 - ein **lokales** Profil (Profile in der Steam Cloud werden noch nicht unterstützt, siehe FAQ)
 - Spielstände im Textformat (`g_save_format "2"`, siehe FAQ). Das Binärformat wird nicht unterstützt;
   das Programm sagt dir, wie du umstellst.
@@ -243,7 +252,8 @@ wird das Installationsprogramm der neuen Version geladen und seine Prüfsumme ko
 Completionist kurz, wird aktualisiert und startet neu. Deine Einstellungen bleiben. Die letzten zwei
 Installationsprogramme bleiben im Datenordner unter `updates\`; ältere Versionen gibt es jederzeit unter
 [Releases](../../releases). In der Fassung ohne Installation zeigt das Programm stattdessen einen Hinweis mit Link:
-neue ZIP laden, entpacken, alten Ordner ersetzen.
+neue ZIP laden, entpacken, alten Ordner ersetzen. **Ausnahme:** 0.1.0 und 0.2.0 zeigen wegen eines Fehlers kein
+Update an – von dort bitte einmal von Hand installieren.
 
 Braucht eine neue Version eine neu eingelesene Karte, passiert das nach dem Update einmal von selbst. Solange
 steht oben rot „Karte wird eingelesen … – Aufdecken wartet“; danach geht es ohne dein Zutun weiter.
@@ -431,7 +441,7 @@ earned those achievements yourself, or in a separate profile.
 ### Requirements
 
 - Windows 10 or 11
-- Euro Truck Simulator 2 (Steam)
+- Euro Truck Simulator 2 (Steam), tested with version 1.62
 - a **local** profile (Steam Cloud profiles aren't supported yet, see FAQ)
 - saves in text format (`g_save_format "2"`, see FAQ). The binary format isn't supported; the program tells
   you how to switch.
@@ -548,7 +558,8 @@ stay as they are.
 At start Completionist asks GitHub for a new version (can be switched off). **Update now** downloads the new
 installer, checks its checksum, then Completionist closes briefly, is updated and restarts. Your settings are
 kept. Older versions are always available under [Releases](../../releases). The version without installation
-shows a notice with a link instead: download the new ZIP, unpack it, replace the old folder.
+shows a notice with a link instead: download the new ZIP, unpack it, replace the old folder. **Exception:** 0.1.0
+and 0.2.0 don't show updates because of a bug – please install once by hand from those.
 
 If a new version needs the map read again, that happens once by itself after the update. Meanwhile the top shows
 in red “Reading the map … – revealing waits”; afterwards it carries on by itself.

@@ -23,8 +23,15 @@ class EineInstanz:
         self.ruf = beim_zweiten_start
         self.neuer = beim_neueren
         self.version = VERSION
+        self.mutex = None
 
     def bin_erste(self):
+        erste = self._erste()
+        if erste:
+            self._markieren()
+        return erste
+
+    def _erste(self):
         try:
             s = socket.create_connection(("127.0.0.1", INSTANZ_PORT), timeout=1)
             s.sendall(("completionist:zeigen %s\n" % self.version).encode("ascii"))
@@ -43,6 +50,15 @@ class EineInstanz:
             pass
         self._binden()
         return True
+
+    def _markieren(self):
+        """Windows-Markierung, an der das Setup erkennt, dass Completionist laeuft."""
+        if os.name == "nt":
+            try:
+                import ctypes
+                self.mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "CompletionistETS2")
+            except Exception:
+                self.mutex = None
 
     def _binden(self):
         try:
@@ -90,6 +106,14 @@ class EineInstanz:
                 break
 
     def schliessen(self):
+        """Port und Windows-Markierung freigeben (das Setup prueft die Markierung "CompletionistETS2")."""
+        m, self.mutex = self.mutex, None
+        if m:
+            try:
+                import ctypes
+                ctypes.windll.kernel32.CloseHandle(m)
+            except Exception:
+                pass
         s, self.sock = self.sock, None
         if s:
             try:

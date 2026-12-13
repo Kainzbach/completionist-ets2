@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Updates: neue Version auf GitHub finden, laden, prüfen, installieren."""
-import logging, glob, hashlib, json, os, re, subprocess, sys
+import logging, glob, hashlib, json, os, re, sys
 
 from system.konfig import einstellungen_laden
 from system.netz import _hole
-from system.pfade import programm_datei, unterordner
+from system.pfade import nach_beenden_starten, programm_datei, unterordner
 from system.version import REPO, VERSION, version_tupel
 
 
@@ -44,7 +44,7 @@ def pruefe_update():
             "seite": rel.get("html_url")}
 
 
-def update_laden(info, fortschritt=None):
+def update_laden(info):
     """Laedt das Installationsprogramm der neuen Version und prueft die Pruefsumme.
     Die heruntergeladenen Installationsprogramme (die letzten zwei) bleiben im Ordner "updates"."""
     if not getattr(sys, "frozen", False):
@@ -70,11 +70,12 @@ def update_laden(info, fortschritt=None):
 
 
 def update_installieren(setup):
-    """Startet das Installationsprogramm. Es schliesst Completionist, installiert und startet es neu."""
-    kw = {"creationflags": 0x00000008} if os.name == "nt" else {}   # DETACHED_PROCESS
-    subprocess.Popen([setup, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
-                      "/LANG=" + ("german" if (einstellungen_laden().get("sprache") or "de") == "de" else "english")],
-                     close_fds=True, **kw)
+    """Startet das Installationsprogramm drei Sekunden nach dem Beenden von Completionist (laeuft es noch,
+    bricht das unsichtbare Setup still ab – so in 0.1.0/0.2.0). Es installiert und startet Completionist neu.
+    Das Protokoll des Setups liegt danach als setup-log.txt neben dem Installationsprogramm."""
+    sprache = "german" if (einstellungen_laden().get("sprache") or "de") == "de" else "english"
+    nach_beenden_starten(setup, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
+                         "/LANG=" + sprache, '/LOG="%s"' % os.path.join(os.path.dirname(setup), "setup-log.txt"))
 
 
 def sha256_datei(p):

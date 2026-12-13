@@ -130,6 +130,10 @@ Spielordner (Steam, 227300) wird nie angefasst.
 - [ ] Deinstallieren über Windows-Einstellungen → Apps: Frage nach den Daten erscheint, Autostart weg
 
 ## H. Updates (ab der zweiten Version)
-- [ ] Neue Version wird angezeigt, Hinweis mit VirusTotal-Knopf
-- [ ] „Jetzt aktualisieren“ → Completionist schließt sich, wird aktualisiert und startet neu; Einstellungen bleiben
+Ohne neuere öffentliche Version testbar mit dem Prüf-Build (gibt sich als 0.1.9 aus, nie veröffentlichen).
+- [ ] Neue Version: Balken oben und einmal das Fenster „Jetzt aktualisieren / Später“ (nicht beim Einlesen,
+      nicht solange nur das Tray-Symbol da ist)
+- [ ] „Später“ → Fenster kommt bei den nächsten Starts nicht wieder (erst nach 7 Tagen), Balken bleibt
+- [ ] „Jetzt aktualisieren“ → Completionist schließt sich, ca. 3 s später läuft das Setup, Completionist startet
+      neu; Einstellungen bleiben; `updates\setup-log.txt` ist da
 - [ ] Nach dem Update erscheint einmal „Was ist neu“; Knopf in Einstellungen → Programm zeigt alle Versionen

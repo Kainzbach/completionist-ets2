@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Kleine Fenster: Was ist neu, Hilfe, Melden, Alles löschen, Update."""
-import logging, os, sys, threading
+import logging, os, sys, threading, time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -41,7 +41,7 @@ class DialogeTeil:
         return versionen[0] if versionen else None
 
     def _neuigkeiten_falls_ausstehend(self):
-        if getattr(self, "neu_ausstehend", False) and self.root.state() != "withdrawn":
+        if self.neu_ausstehend and self.root.state() != "withdrawn":
             seit = self.neu_ausstehend
             self.neu_ausstehend = False
             self.neuigkeiten_zeigen(None if seit is True else seit, nach_update=True)
@@ -200,9 +200,8 @@ class DialogeTeil:
         if warten:
             d.grab_set()
             self.root.wait_window(d)
-            fertig = getattr(self, "_melden_fertig", None)
-            if fertig is not None and fertig.winfo_exists():
-                self.root.wait_window(fertig)
+            if self.da("_melden_fertig"):
+                self.root.wait_window(self._melden_fertig)
 
     def melden_fertig(self, weg, kennung, b, beschreibung, zipname, warten=False):
         """Hinweis nach dem Erstellen: wie die Mail aussehen soll, mit Kopier-Knoepfen."""
@@ -249,18 +248,36 @@ class DialogeTeil:
         if self.auswahl(tr("e_loeschen"), tr("l_rueckmeldung"),
                         [("melden", tr("l_melden")), ("weiter", tr("l_ueberspringen"))], "weiter") == "melden":
             self.problem_melden(ziel=ablage_ordner(), warten=True)
-        if ist_tragbar():
-            k = self.auswahl(tr("e_loeschen"), tr("l_auswahl_zip"),
-                             [("daten", tr("l_nur_daten")), ("ab", tr("abbrechen"))], "ab")
-        else:
-            k = self.auswahl(tr("e_loeschen"), tr("l_auswahl"),
-                             [("daten", tr("l_nur_daten")), ("alles", tr("l_alles")), ("ab", tr("abbrechen"))],
-                             "ab")
+        knoepfe = [("daten", tr("l_nur_daten"))] + ([] if ist_tragbar() else [("alles", tr("l_alles"))])
+        k = self.auswahl(tr("e_loeschen"), tr("l_auswahl_zip" if ist_tragbar() else "l_auswahl"),
+                         knoepfe + [("ab", tr("abbrechen"))], "ab")
         return k if k in ("daten", "alles") else None
 
-    def update_dialog(self):
+    def update_hinweis_pruefen(self):
+        """Neue Version einmal als Fenster anbieten (der Balken oben bleibt ohnehin). Nicht beim Einlesen, nicht
+        solange nur das Tray-Symbol da ist; nach „Später" erst wieder nach 7 Tagen."""
         info = self.update_info
+        if (not info or self.upd_hinweis_gezeigt or self.einlesen_laeuft
+                or self.root.state() == "withdrawn" or self.update_laeuft
+                or not self.da("upd_rahmen")):
+            return
+        sp = self.e.get("update_spaeter") or {}
+        if sp.get("version") == info["version"] and time.time() < sp.get("bis", 0):
+            return
+        self.update_dialog(hinweis=True)
+
+    def update_dialog(self, hinweis=False):
+        info = self.update_info
+        self.upd_hinweis_gezeigt = True                 # nie zwei Update-Fenster
         d = self.dialog(tr("upd_jetzt"))
+
+        def spaeter():
+            if hinweis:
+                self.e["update_spaeter"] = {"version": info["version"], "bis": time.time() + 7 * 86400}
+                self.speichern()
+            d.destroy()
+        d.protocol("WM_DELETE_WINDOW", spaeter)
+        weg = tr("upd_spaeter") if hinweis else tr("abbrechen")
         f = ttk.Frame(d, padding=12)
         f.pack(fill="both", expand=True)
         ttk.Label(f, text=tr("upd_da", info["version"]), style="Fett.TLabel").pack(anchor="w", pady=(0, 6))
@@ -269,7 +286,7 @@ class DialogeTeil:
             ttk.Label(f, text=tr("upd_tragbar"), wraplength=560, justify="left").pack(anchor="w", pady=(0, 8))
             z = ttk.Frame(f)
             z.pack(fill="x", pady=(6, 0))
-            ttk.Button(z, text=tr("abbrechen"), command=d.destroy).pack(side="right")
+            ttk.Button(z, text=weg, command=spaeter).pack(side="right")
             ttk.Button(z, text=tr("upd_seite"), command=lambda: (oeffne_url(info.get("seite") or
                                                                            "https://github.com/%s/releases" % REPO),
                                                                 d.destroy())).pack(side="right", padx=6)
@@ -294,9 +311,7 @@ class DialogeTeil:
                     setup = update_laden(info)
 
                     def neu():
-                        if getattr(self, "instanz", None):
-                            self.instanz.schliessen()
-                        update_installieren(setup)
+                        update_installieren(setup)      # startet erst 3 s spaeter, wenn wir zu sind
                         self.beenden()
                     self.q.put({"typ": "ui", "f": neu})
                 except Exception as fehler:
@@ -307,6 +322,6 @@ class DialogeTeil:
                                                                             foreground=self.p.fehler),
                                                            k.configure(state="normal"))})
             threading.Thread(target=arbeit, daemon=True).start()
-        ttk.Button(z, text=tr("abbrechen"), command=d.destroy).pack(side="right")
+        ttk.Button(z, text=weg, command=spaeter).pack(side="right")
         k = ttk.Button(z, text=tr("upd_jetzt"), command=los)
         k.pack(side="right", padx=6)

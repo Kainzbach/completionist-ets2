@@ -76,6 +76,14 @@ def ablage_ordner():
     return home
 
 
+def nach_beenden_starten(exe, *args, sekunden=3):
+    """Startet ein Programm erst ein paar Sekunden später – nachdem Completionist sich beendet hat.
+    Setup und Deinstallation brechen sonst ab, weil Completionist noch läuft."""
+    teile = " ".join(['"%s"' % exe] + list(args))
+    subprocess.Popen('cmd /c timeout /t %d /nobreak >nul & start "" %s' % (sekunden, teile),
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def oeffne_url(url):
     import webbrowser
     try:

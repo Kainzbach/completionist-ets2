@@ -1,5 +1,28 @@
 # Änderungen / Changelog
 
+## 0.2.1 – Early Access (2026-12)
+
+**Updates funktionieren wieder.** Wer 0.1.0 oder 0.2.0 hat, installiert 0.2.1 bitte einmal von Hand; danach kommen
+Updates wieder automatisch. Getestet mit ETS2 1.62.
+
+- **Update-Hinweis:** In 0.1.0 und 0.2.0 fehlte sein Text. Completionist fand die neue Version, brach beim Anzeigen
+  aber ab – der Hinweis blieb aus, und in 0.1.0 konnte das Hauptfenster danach leer bleiben.
+- **Update installieren:** Das unsichtbare Setup startete, während Completionist noch lief, sah das Programm als
+  geöffnet und brach still ab. Jetzt startet es erst drei Sekunden nach dem Beenden und schreibt `setup-log.txt`
+  in den Ordner `updates`.
+- **Neue Version als Fenster:** Gibt es ein Update, kommt einmal ein Fenster mit „Jetzt aktualisieren“ oder „Später“
+  (dann wieder nach 7 Tagen). Nicht während die Karte eingelesen wird und nicht, solange nur das Tray-Symbol da ist.
+  Der Balken oben bleibt wie bisher.
+- Fehlt künftig ein Text, zeigt das Programm den internen Namen statt abzustürzen. Ein Test prüft, dass jeder
+  benutzte Text vorhanden ist.
+- Aufgeräumt: doppelten Code beim Beenden und in der Statusanzeige zusammengelegt, Unbenutztes entfernt.
+
+*English:* Updates work again. If you have 0.1.0 or 0.2.0, please install 0.2.1 once by hand; after that, updates come
+automatically. Tested with ETS2 1.62. Fixed: the update notice crashed (missing text), and the silent installer
+quit because Completionist was still running – it now starts three seconds after Completionist closes and writes
+`setup-log.txt` to the `updates` folder. New: a window offers the update once (“Update now” / “Later”, then again
+after 7 days). Small clean-ups.
+
 ## 0.2.0 – Early Access (2026-12)
 
 **Komplette Länder stehen jetzt auch in der Spielstatistik auf 100 %.** Geprüft mit allen 36 Ländern. Vorher blieben

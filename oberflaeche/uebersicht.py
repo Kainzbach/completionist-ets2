@@ -52,7 +52,7 @@ class UebersichtTeil:
         self.verlauf_rahmen = ttk.Frame(f)
 
     def uebersicht_aktualisieren(self):
-        if not getattr(self, "karte_text", None) or not self.karte_text.winfo_exists():
+        if not self.da("karte_text"):
             return
         self.kein_platz.configure(text="" if self.plaetze or self.waechter is None or self.waechter.plaetze is None
                                   else tr("kein_platz", self.e.get("praefix")))

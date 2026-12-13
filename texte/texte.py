@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Alle Texte der Oberflaeche auf Deutsch und Englisch."""
+import logging
 
 SPRACHE = "de"
 
@@ -12,11 +13,17 @@ def setze_sprache(s):
 
 
 def tr(key, *args, **kw):
-    de, en = T[key]
-    s = en if SPRACHE == "en" else de
-    if args or kw:
-        s = s.format(*args, **kw)
-    return s
+    """Text in der aktuellen Sprache. Fehlt ein Text oder passt das Format nicht, kommt der Schlüssel zurück –
+    nie ein Absturz (0.1.0/0.2.0 konnten wegen eines fehlenden Textes kein Update anzeigen)."""
+    try:
+        de, en = T[key]
+        s = en if SPRACHE == "en" else de
+        if args or kw:
+            s = s.format(*args, **kw)
+        return s
+    except (KeyError, IndexError, ValueError, TypeError):
+        logging.getLogger("completionist").warning("Text fehlt oder passt nicht: %s", key)
+        return key + ("" if not args else " " + " ".join(str(a) for a in args))
 
 
 def zahl(x, stellen=2):
@@ -419,6 +426,8 @@ T = {
     "e_daten_ordner": ("Datenordner öffnen", "Open data folder"),
     "e_loeschen": ("Alles löschen …", "Delete everything …"),
     "e_version": ('Version {} · Lizenz GPL v3 · keine Telemetrie', 'Version {} · licence GPL v3 · no telemetry'),
+    "upd_da": ("Version {} ist da", "Version {} is available"),
+    "upd_spaeter": ("Später", "Later"),
     "upd_jetzt": ("Jetzt aktualisieren", "Update now"),
     "upd_tragbar": ("Du benutzt die ZIP-Fassung ohne Installation. Lade die neue ZIP von der Download-Seite, "
                     "entpacke sie und ersetze damit den alten Ordner. Deine Einstellungen und Sicherungen bleiben, "

@@ -54,12 +54,6 @@ def main(argv=None):
     if not instanz.bin_erste():
         log.info("Laeuft schon, vorhandenes Fenster wird nach vorn geholt")
         return 0
-    if os.name == "nt":
-        try:
-            import ctypes
-            ruf["mutex"] = ctypes.windll.kernel32.CreateMutexW(None, False, "CompletionistETS2")
-        except Exception:
-            pass
     dpi_scharf()
     root = tk.Tk()
     try:

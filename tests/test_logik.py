@@ -589,6 +589,41 @@ class Test(unittest.TestCase):
         for k in ("k_staedte", "danach_nichts", "b_versteckt", "b_versteckt_i", "b_alle_aus", "neu_titel"):
             self.assertIn(k, texte.T)
 
+    def test_nach_beenden_starten(self):
+        """Setup/Deinstallation starten erst nach einer Pause (sonst bricht das unsichtbare Setup ab, weil
+        Completionist noch laeuft) – mit Setup-Log neben dem Installationsprogramm."""
+        from system import pfade, updates
+        aufrufe = []
+        alt = pfade.subprocess.Popen
+        pfade.subprocess.Popen = lambda befehl, **kw: aufrufe.append(befehl)
+        try:
+            updates.update_installieren(os.path.join("C:\\x", "updates", "Completionist-Setup-9.9.9.exe"))
+        finally:
+            pfade.subprocess.Popen = alt
+        self.assertEqual(len(aufrufe), 1)
+        b = aufrufe[0]
+        self.assertTrue(b.startswith("cmd /c timeout /t 3 /nobreak >nul & start \"\" \""), b)
+        for teil in ("Completionist-Setup-9.9.9.exe\"", "/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS",
+                     "setup-log.txt\""):
+            self.assertIn(teil, b)
+
+    def test_alle_benutzten_texte_da(self):
+        """Jeder feste Schlüssel in tr("...") muss in der Textliste stehen (0.1.0/0.2.0: "upd_da" fehlte)."""
+        import glob, re
+        from texte import texte
+        basis = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        fehlt = set()
+        for p in glob.glob(os.path.join(basis, "**", "*.py"), recursive=True):
+            if os.sep + "tests" + os.sep in p:
+                continue
+            with open(p, encoding="utf-8") as fh:
+                for k in re.findall(r'\btr\(\s*"([^"%]+)"', fh.read()):
+                    if not k.endswith("_") and k not in texte.T:
+                        fehlt.add("%s: %s" % (os.path.basename(p), k))
+        self.assertEqual(sorted(fehlt), [])
+        self.assertTrue(texte.tr("upd_da", "v9.9.9").endswith("v9.9.9") or "v9.9.9" in texte.tr("upd_da", "v9.9.9"))
+        self.assertEqual(texte.tr("gibt_es_nicht"), "gibt_es_nicht")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,15 @@ from texte import texte as tx
 
 # Fuer Spieler geschrieben (nicht technisch), neueste Version zuerst. Das technische Protokoll steht in CHANGELOG.md.
 NEUIGKEITEN = [
+    ("0.2.1", [
+        ("Updates funktionieren wieder. In 0.2.0 fand Completionist neue Versionen, zeigte sie wegen eines "
+         "Fehlers aber nicht an, und das Installieren brach still ab. Ab jetzt kommen Updates wieder automatisch.",
+         "Updates work again. 0.2.0 found new versions but didn't show them because of a bug, and installing quit "
+         "silently. From now on, updates come automatically again."),
+        ("Gibt es eine neue Version, fragt ein Fenster einmal nach: „Jetzt aktualisieren“ oder „Später“ (dann "
+         "wieder nach 7 Tagen).",
+         "When there's a new version, a window asks once: “Update now” or “Later” (then again after 7 days)."),
+    ]),
     ("0.2.0", [
         ("Komplette Länder stehen jetzt auch in der Spielstatistik auf 100 % – geprüft mit allen 36 Ländern. Dafür "
          "werden ein paar Straßenstücke direkt hinter der Grenze mit aufgedeckt.",
