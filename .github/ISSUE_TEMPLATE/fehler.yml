@@ -5,23 +5,27 @@ body:
   - type: markdown
     attributes:
       value: |
-        Danke fürs Melden! Am meisten hilft die ZIP aus **Problem melden** (Knopf oben rechts im Programm).
-        Sie enthält Protokolle und Einstellungen, **keine Spielstände**; Benutzer- und Profilnamen werden unkenntlich gemacht.
-
-        Thanks for reporting! The ZIP from **Report a problem** (button at the top right of the program) helps most.
-        It contains logs and settings, **no saves**; user and profile names are anonymised.
+        Danke fürs Melden! Am meisten hilft die ZIP aus **Melden** (Knopf oben rechts im Programm).
+        Sie enthält Protokolle und Einstellungen; Benutzer- und Profilnamen werden darin unkenntlich gemacht.
+        **Issues hier sind öffentlich.** Entferne vor dem Erstellen der ZIP den Haken bei „Spielstand mitschicken“.
+        Der Spielstand enthält u. a. deinen Profil- und Firmennamen. Wenn er zur Fehlersuche nötig ist, schicke ihn lieber per Mail.
+        
+        Thanks for reporting! The ZIP from **Report** (button at the top right of the program) helps most.
+        It contains logs and settings; user and profile names are anonymised in them.
+        **Issues here are public.** Untick “Include the save” before creating the ZIP.
+        The save contains your profile and company name, among other things. If it's needed for troubleshooting, please send it by email instead.
   - type: input
     id: version
     attributes:
       label: Completionist-Version
       description: Einstellungen → Programm / Settings → Program
-      placeholder: "0.1.0"
+      placeholder: "0.2.1"
   - type: input
     id: spielversion
     attributes:
       label: ETS2-Version / ETS2 version
       description: Steht im Hauptmenü des Spiels unten / shown at the bottom of the game's main menu
-      placeholder: "1.57"
+      placeholder: "1.622"
   - type: textarea
     id: passiert
     attributes:
