@@ -25,7 +25,7 @@ body:
     attributes:
       label: ETS2-Version / ETS2 version
       description: Steht im Hauptmenü des Spiels unten / shown at the bottom of the game's main menu
-      placeholder: "1.622"
+      placeholder: "1.62"
   - type: textarea
     id: passiert
     attributes:
