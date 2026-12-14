@@ -73,18 +73,21 @@ def mods_aus(abh):
     return [a.split("|")[2] if len(a.split("|")) > 2 else a for a in (abh or []) if a.startswith("mod|")]
 
 
-def mod_warnungen(mods):
-    """Zwei Stufen: bekannte Kartenmods -> 'kartenmod' (Warnung); nur 'map'/'karte' im Namen ->
-    'kartenmod_vielleicht' (Hinweis); sonst 'mods' (Hinweis)."""
+def mod_warnungen(mods, schon_gemeldet=()):
+    """Zwei Stufen: bekannte Kartenmods -> 'kartenmod' (Warnung, jedes Mal); nur 'map'/'karte' im Namen ->
+    'kartenmod_vielleicht' (Hinweis); sonst 'mods' (Hinweis). Die beiden Hinweise nur fuer Mods, die noch nicht
+    gemeldet wurden (schon_gemeldet), damit nicht bei jedem Speichern derselbe Satz kommt."""
     if not mods:
         return []
     sicher = [m for m in mods if any(k in m.lower() for k in KARTEN_MODS_BEKANNT)]
-    vielleicht = [m for m in mods if m not in sicher and any(k in m.lower() for k in KARTEN_MOD_VIELLEICHT)]
+    neu = [m for m in mods if m not in sicher and m not in set(schon_gemeldet)]
+    vielleicht = [m for m in neu if any(k in m.lower() for k in KARTEN_MOD_VIELLEICHT)]
+    sonst = [m for m in neu if m not in vielleicht]
     w = []
     if sicher:
         w.append(("kartenmod", ", ".join(sicher)))
     if vielleicht:
         w.append(("kartenmod_vielleicht", ", ".join(vielleicht)))
-    if not w:
-        w.append(("mods", ", ".join(mods[:5]) + (" …" if len(mods) > 5 else "")))
+    if sonst and not sicher and not vielleicht:
+        w.append(("mods", ", ".join(sonst[:5]) + (" …" if len(sonst) > 5 else "")))
     return w

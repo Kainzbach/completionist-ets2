@@ -16,18 +16,25 @@ from system.version import REPO, VERSION
 log = logging.getLogger("completionist")
 
 
+def _ersetzen(text, wert, ersatz):
+    """wert als ganzes Wort ersetzen, ohne Ruecksicht auf Gross-/Kleinschreibung (Windows-Pfade)."""
+    return re.sub(r"(?i)(?<!\w)%s(?!\w)" % re.escape(wert), lambda _m: ersatz, text)
+
+
 def _anonym(text):
+    """Windows-Benutzername und ETS2-Profilnamen unkenntlich machen (nur ganze Woerter, damit z. B. ein Profil
+    'Max' nicht 'Maximum' zerstoert)."""
     nutzer = os.path.expanduser("~")
-    for v in {nutzer, nutzer.replace("\\", "/"), os.environ.get("USERNAME", ""), os.environ.get("USER", "")}:
-        if v and len(v) > 2:
-            if os.sep in v or "/" in v:
-                text = text.replace(v, os.path.join(os.path.dirname(v), "<Benutzer>"))
-            else:
-                text = re.sub(r"(?i)\b%s\b" % re.escape(v), "<Benutzer>", text)
-    for p, name, pid in finde_profile():
+    for v in {nutzer, nutzer.replace("\\", "/")}:
+        if len(v) > 2 and v not in ("/", "\\"):
+            text = _ersetzen(text, v, os.path.join(os.path.dirname(v), "<Benutzer>"))
+    for v in {os.environ.get("USERNAME", ""), os.environ.get("USER", "")}:
+        if len(v) > 2:
+            text = _ersetzen(text, v, "<Benutzer>")
+    for _p, name, pid in finde_profile():
         for v in (name, pid):
             if v and len(v) > 1:
-                text = text.replace(v, "<Profil>")
+                text = _ersetzen(text, v, "<Profil>")
     return text
 
 
@@ -87,15 +94,26 @@ def problembericht(ziel_ordner, zusatz="", kennung=None, spielstand=None):
     return p
 
 
-def issues_url(titel=None, text=None):
+# Mailprogramme und Browser schneiden lange Links ab. Laengere Texte gehen ueber die Kopierfelder.
+LINK_TEXT_MAX = 1500
+
+
+def _link_text(text):
+    text = _anonym(text or "")
+    return text if len(quote(text)) <= LINK_TEXT_MAX else None
+
+
+def issues_url(titel=None, text=None, ersatz=""):
     """Neue GitHub-Meldung; mit Titel/Text vorausgefuellt (ohne Vorlage), sonst die Fehler-Vorlage."""
     if titel is None:
         return "https://github.com/%s/issues/new?template=fehler.yml" % REPO
-    return "https://github.com/%s/issues/new?%s" % (REPO, urlencode({"title": titel, "body": text or ""}))
+    t = _link_text(text)
+    return "https://github.com/%s/issues/new?%s" % (REPO, urlencode({"title": titel, "body": ersatz if t is None else t}))
 
 
-def mail_url(betreff_text, text):
-    return "mailto:%s?subject=%s&body=%s" % (MAIL, quote(betreff_text), quote(text))
+def mail_url(betreff_text, text, ersatz=""):
+    t = _link_text(text)
+    return "mailto:%s?subject=%s&body=%s" % (MAIL, quote(betreff_text), quote(ersatz if t is None else t))
 
 
 def alles_loeschen():

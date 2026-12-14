@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Nur ein Programmfenster; eine neuere Version löst eine ältere ab."""
-import logging, os, socket, threading, time
+import logging, os, secrets, socket, threading, time
 
+from system.pfade import daten_ordner
 from system.version import VERSION, version_tupel
 
 
@@ -13,17 +14,33 @@ log = logging.getLogger("completionist")
 INSTANZ_PORT = 47227
 
 
+def _ausweis_pfad():
+    return os.path.join(daten_ordner(), "instanz.ausweis")
+
+
+def _ausweis_lesen():
+    try:
+        with open(_ausweis_pfad(), encoding="ascii") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
 class EineInstanz:
     """Lauscht auf 127.0.0.1. Ein zweiter Start meldet sich hier mit seiner Version:
     gleiche/aeltere Version -> das laufende Fenster kommt nach vorn, der zweite Start endet;
-    neuere Version -> die laufende (alte) beendet sich und die neue startet."""
+    neuere Version -> die laufende (alte) beendet sich und die neue startet.
+    Beenden laesst sich die laufende Instanz nur mit dem Ausweis aus dem eigenen Datenordner (den koennen andere
+    Windows-Benutzer nicht lesen); ohne Ausweis kommt nur das Fenster nach vorn."""
 
-    def __init__(self, beim_zweiten_start, beim_neueren=None):
+    def __init__(self, beim_zweiten_start, beim_neueren=None, darf_beenden=lambda: True):
         self.sock = None
         self.ruf = beim_zweiten_start
         self.neuer = beim_neueren
+        self.darf_beenden = darf_beenden          # False, solange die Karte eingelesen oder ein Update geladen wird
         self.version = VERSION
         self.mutex = None
+        self.ausweis = ""
 
     def bin_erste(self):
         erste = self._erste()
@@ -34,7 +51,7 @@ class EineInstanz:
     def _erste(self):
         try:
             s = socket.create_connection(("127.0.0.1", INSTANZ_PORT), timeout=1)
-            s.sendall(("completionist:zeigen %s\n" % self.version).encode("ascii"))
+            s.sendall(("completionist:zeigen %s %s\n" % (self.version, _ausweis_lesen() or "-")).encode("ascii"))
             antwort = s.recv(64)
             s.close()
             if antwort.startswith(b"beende"):
@@ -71,6 +88,12 @@ class EineInstanz:
             self.sock = None                       # Port belegt: trotzdem starten
             return False
         self.sock = sock
+        self.ausweis = secrets.token_hex(16)
+        try:
+            with open(_ausweis_pfad(), "w", encoding="ascii") as fh:
+                fh.write(self.ausweis)
+        except OSError:
+            log.warning("Ausweis fuer den Programmstart nicht geschrieben", exc_info=True)
         threading.Thread(target=self._lauschen, daemon=True).start()
         return True
 
@@ -78,15 +101,21 @@ class EineInstanz:
         while self.sock:
             try:
                 c, _ = self.sock.accept()
-                daten = c.recv(64)
+                c.settimeout(2)                    # eine stumme Verbindung darf das Lauschen nicht blockieren
+                try:
+                    daten = c.recv(128)
+                except OSError:
+                    c.close()
+                    continue
                 if daten.startswith(b"completionist:zeigen"):
                     teile = daten.decode("ascii", "replace").split()
                     andere = teile[1] if len(teile) > 1 else ""
-                    if self.neuer and andere and version_tupel(andere) > version_tupel(self.version):
+                    ausweis_ok = len(teile) > 2 and secrets.compare_digest(teile[2], self.ausweis)
+                    if self.neuer and andere and ausweis_ok and version_tupel(andere) > version_tupel(self.version) \
+                            and self.darf_beenden():
                         c.sendall(b"beende\n")
                         try:                       # Gegenseite zuerst schliessen lassen, damit der Port
-                            c.settimeout(2)        # sofort wieder frei ist (sonst TIME_WAIT hier)
-                            c.recv(1)
+                            c.recv(1)              # sofort wieder frei ist (sonst TIME_WAIT hier)
                         except OSError:
                             pass
                         c.close()
@@ -97,7 +126,6 @@ class EineInstanz:
                     c.sendall(b"ok\n")
                     self.ruf()
                 try:                               # Gegenseite zuerst schliessen lassen (Port bleibt frei)
-                    c.settimeout(2)
                     c.recv(1)
                 except OSError:
                     pass
@@ -113,7 +141,7 @@ class EineInstanz:
                 import ctypes
                 ctypes.windll.kernel32.CloseHandle(m)
             except Exception:
-                pass
+                log.info("Windows-Markierung nicht freigegeben", exc_info=True)
         s, self.sock = self.sock, None
         if s:
             try:

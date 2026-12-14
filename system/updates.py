@@ -6,7 +6,7 @@ import logging, glob, hashlib, json, os, re, sys
 
 from system.konfig import einstellungen_laden
 from system.netz import _hole
-from system.pfade import nach_beenden_starten, programm_datei, unterordner
+from system.pfade import atomar_schreiben, nach_beenden_starten, programm_datei, sha256_datei, unterordner
 from system.version import REPO, VERSION, version_tupel
 
 
@@ -14,28 +14,58 @@ log = logging.getLogger("completionist")
 
 
 def neueste_version(releases):
-    """Hoechste Version aus der Release-Liste von GitHub. Pre-releases (Beta) zaehlen mit, Entwuerfe nicht.
-    (Die Abfrage "releases/latest" wuerde Pre-releases ueberspringen.)"""
-    gueltig = [r for r in releases if not r.get("draft") and version_tupel(r.get("tag_name", ""))]
+    """Hoechste fertige Version aus der Release-Liste von GitHub. Entwuerfe und Vorabversionen (Pre-release, z. B.
+    ein Pruef-Build) werden nie angeboten."""
+    gueltig = [r for r in releases if not r.get("draft") and not r.get("prerelease")
+               and version_tupel(r.get("tag_name", ""))]
     return max(gueltig, key=lambda r: version_tupel(r["tag_name"]), default=None)
 
 
+MINDEST_MUSTER = re.compile(r"<!--\s*mindestversion\s*:\s*(v?[0-9][\w.\-]*)\s*-->", re.I)
+
+
+def mindestversion(releases):
+    """Hoechste Mindestversion aus den Release-Texten (unsichtbare Zeile <!-- mindestversion: 0.3.0 -->).
+    Aeltere Versionen veraendern dann keine Spielstaende mehr (bekannte Fehler). None, wenn keine angegeben.
+    Eine Mindestversion zaehlt nur, wenn es sie (oder eine neuere) als fertiges Release schon gibt: sonst wuerde
+    ein Tippfehler alle sperren, ohne dass ein Update die Sperre aufheben koennte."""
+    fertig = [version_tupel(r.get("tag_name", "")) for r in releases
+              if not r.get("draft") and not r.get("prerelease")]
+    neueste = max([v for v in fertig if v], default=())
+    werte = [m.group(1) for r in releases if not r.get("draft")
+             for m in [MINDEST_MUSTER.search(r.get("body") or "")] if m and version_tupel(m.group(1))]
+    erlaubt = [w for w in werte if version_tupel(w) <= neueste]
+    for w in set(werte) - set(erlaubt):
+        log.warning("Mindestversion %s ignoriert: so ein Release gibt es noch nicht", w)
+    return max(erlaubt, key=version_tupel, default=None)
+
+
+def unter_mindestversion(mindest, version=VERSION):
+    return bool(mindest) and version_tupel(version) < version_tupel(mindest)
+
+
 def pruefe_update():
-    """None oder {'version', 'url', 'name', 'sha256', 'seite'} der neuesten Version auf GitHub."""
-    rel = neueste_version(json.loads(_hole("https://api.github.com/repos/%s/releases?per_page=30" % REPO, 15,
-                                           "application/vnd.github+json")))
+    """(Update, Mindestversion): Update ist None oder {'version', 'url', 'name', 'sha256', 'seite'} der neuesten
+    Version auf GitHub; Mindestversion siehe mindestversion()."""
+    releases = json.loads(_hole("https://api.github.com/repos/%s/releases?per_page=30" % REPO, 15,
+                                "application/vnd.github+json"))
+    return _update_aus(releases), mindestversion(releases)
+
+
+def _update_aus(releases):
+    rel = neueste_version(releases)
     if not rel:
         return None
     v = rel.get("tag_name", "")
     if version_tupel(v) <= version_tupel(VERSION):
         return None
     assets = rel.get("assets", [])
-    setup = [a for a in assets if a["name"].lower().endswith(".exe") and "setup" in a["name"].lower()]
+    setup = [a for a in assets if a.get("name", "").lower().endswith(".exe") and "setup" in a["name"].lower()]
     if not setup:
         return None
     sha = None
     for a in assets:
-        if a["name"].lower() == setup[0]["name"].lower() + ".sha256":
+        if a.get("name", "").lower() == setup[0]["name"].lower() + ".sha256":
             try:
                 sha = re.search(r"[0-9a-fA-F]{64}", _hole(a["browser_download_url"], 30).decode()).group(0).lower()
             except Exception as f:
@@ -56,9 +86,7 @@ def update_laden(info):
         raise RuntimeError("Pruefsumme stimmt nicht. Update abgebrochen.")
     ordner = unterordner("updates")
     ziel = os.path.join(ordner, os.path.basename(info["name"]))
-    with open(ziel + ".neu", "wb") as fh:
-        fh.write(daten)
-    os.replace(ziel + ".neu", ziel)
+    atomar_schreiben(ziel, daten)
     alle = sorted(glob.glob(os.path.join(ordner, "*.exe")), key=os.path.getmtime, reverse=True)
     for alt in alle[2:]:
         try:
@@ -76,14 +104,6 @@ def update_installieren(setup):
     sprache = "german" if (einstellungen_laden().get("sprache") or "de") == "de" else "english"
     nach_beenden_starten(setup, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
                          "/LANG=" + sprache, '/LOG="%s"' % os.path.join(os.path.dirname(setup), "setup-log.txt"))
-
-
-def sha256_datei(p):
-    h = hashlib.sha256()
-    with open(p, "rb") as fh:
-        for b in iter(lambda: fh.read(1 << 20), b""):
-            h.update(b)
-    return h.hexdigest()
 
 
 def virustotal_url(p=None):

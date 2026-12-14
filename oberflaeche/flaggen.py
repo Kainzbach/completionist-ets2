@@ -95,7 +95,7 @@ def _grund(fl, x, y, w, h):
         if (abs(x - mx) < d and abs(y - my) < a) or (abs(y - my) < d and abs(x - mx) < a):
             return weiss
         return rot
-    if art == "ba":                                             # gelbes Dreieck, Sterne an der langen Seite
+    if art == "ba":   # gelbes Dreieck, Sterne an der langen Seite: vereinfacht 7 ganze (echt: 7 ganze + 2 angeschnittene)
         blau, gelb = fl[1], fl[2]
         rechts = w * 0.73
         links = w * 0.27 + (y / h) * (rechts - w * 0.27)
@@ -343,7 +343,7 @@ def verlauf(land, hoehe, grund, rand=1, staerke=0.9):
         z = []
         for x in range(w):
             a = deckkraft(x, w, staerke)
-            f = farbe(land, x, y, fh, w)
+            f = farbe(land, x, y, fh, w) or gr          # Land ohne Flagge: neutrale Flaeche
             c = tuple(round(g + (v - g) * a) for g, v in zip(gr, f))
             z.append("#%02x%02x%02x" % c)
         zeilen.append("{" + " ".join(z) + "}")

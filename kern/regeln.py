@@ -21,8 +21,8 @@ STANDARD_REGELN = {
 def regeln_aus(e):
     """Regeln aus den Einstellungen; fehlende Bedingungen bekommen den Standardwert, unbekannte werden ignoriert."""
     bed = dict(STANDARD_REGELN["bedingungen"])
-    gegeben = dict(e.get("bedingungen") or {})
-    bed.update({k: bool(v) for k, v in gegeben.items() if k in bed})
+    gegeben = e.get("bedingungen") if isinstance(e.get("bedingungen"), dict) else {}
+    bed.update({k: v for k, v in gegeben.items() if k in bed and isinstance(v, bool)})   # "false" als Text zaehlt nicht
     return {"bedingungen": bed}
 
 

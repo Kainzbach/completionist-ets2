@@ -4,6 +4,7 @@
 """Kartenübersicht (Index): aus Kartendateien und Definitionen bauen, speichern, laden, Namen, Sicht nach DLCs."""
 import logging, collections, gzip, math, os, pickle, re, time
 
+from system.pfade import atomar_schreiben
 from spiel.defs import AGENTUR_PREFABS, HAENDLER_PREFABS, lies_defs_voll, lies_lokal
 from spiel.dlc import WACHE, quelle_dlc
 from spiel.karte import ENTDECKBARE_TYPEN, TYP_CUTSCENE, TYP_FIRMA, finde_versteckte_prefabs, lies_karte_land, name_zu_token, objekt_in_boxen
@@ -393,6 +394,11 @@ def _diagnose(k, defs, lage, relevant, land_von, land_daten):
             z.append("%016x  %-15s %s  Knoten: %s  am Ort: %s  bei %s" % (
                 o, TYP_NAMEN.get(typen[o], typen[o]), ort(pt), laender(kn), laender(geo), stadt(pt, geo)))
     z.append("(Objekte ohne Laender-ID an den Knoten, ueber den Ort zugeordnet: %d)" % n_aus)
+    kein_land = [o for o in relevant if not land_von.get(o)]
+    z += ["", "== Relevante Objekte ohne Land (kein Land-Kennzeichen in 10 Rasterfeldern Umkreis): %d ==" % len(kein_land)]
+    for o in sorted(kein_land, key=lambda o: lage.mitte(o))[:200]:
+        z.append("%016x  %-15s %s  %s" % (o, TYP_NAMEN.get(typen[o], typen[o]), ort(lage.mitte(o)),
+                                          k["quelle"].get(o, "")))
     z += ["", "== Objekte je Land =="]
     for land, ld in sorted(land_daten.items()):
         z.append("%-16s alle: %6d  Saum: %4d  Verdacht: %4d" % (
@@ -423,16 +429,25 @@ def _grenzsaum(alle, nachbarn, land_von, lid, tiefe=SAUM_TIEFE):
 
 def speichere_index(index, pfad):
     os.makedirs(os.path.dirname(pfad), exist_ok=True)
-    tmp = pfad + ".neu"
-    with gzip.open(tmp, "wb") as fh:
-        pickle.dump(index, fh, protocol=4)
-    os.replace(tmp, pfad)
+    atomar_schreiben(pfad, gzip.compress(pickle.dumps(index, protocol=4)))
+
+
+class _NurDaten(pickle.Unpickler):
+    """Laedt nur einfache Daten (Zahlen, Texte, Listen, Mengen, Woerterbuecher). Eine untergeschobene Datei kann
+    so keinen Code ausfuehren."""
+    ERLAUBT = {("builtins", n) for n in ("set", "frozenset", "dict", "list", "tuple", "int", "str", "bytes",
+                                         "float", "bool")}
+
+    def find_class(self, modul, name):
+        if (modul, name) in self.ERLAUBT:
+            return super().find_class(modul, name)
+        raise pickle.UnpicklingError("Unerlaubter Inhalt in der Kartenuebersicht: %s.%s" % (modul, name))
 
 
 def lade_index(pfad):
     with gzip.open(pfad, "rb") as fh:
-        index = pickle.load(fh)
-    if index.get("version") != INDEX_VERSION:
+        index = _NurDaten(fh).load()
+    if not isinstance(index, dict) or index.get("version") != INDEX_VERSION:
         raise ValueError("Index hat eine andere Version")
     return index
 
@@ -461,6 +476,11 @@ def name_video(index, uid, sprache):
 
 
 _sicht_cache = {}
+
+
+def sicht_cache_leeren():
+    """Nach einem neuen Einlesen: zwischengespeicherte Sichten des alten Index verwerfen."""
+    _sicht_cache.clear()
 
 
 def sicht(index, aktiv):

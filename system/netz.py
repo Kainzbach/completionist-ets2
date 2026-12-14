@@ -2,14 +2,37 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Dateien aus dem Internet holen (nur GitHub)."""
-import urllib.request
+import urllib.parse, urllib.request
 
 from system.version import APP, VERSION
 
 
-def _hole(url, timeout=60, accept=None):
+# Nur diese Adressen werden abgerufen: GitHub selbst und die Server, auf denen GitHub Downloads ablegt
+# (*.githubusercontent.com; GitHub wechselt dort gelegentlich den Namen, deshalb die ganze Domain).
+ERLAUBTE_HOSTS = ("api.github.com", "github.com")
+ERLAUBTE_DOMAIN = ".githubusercontent.com"
+
+# Obergrenze je Abruf (das Installationsprogramm hat etwa 15 MB, der Extractor wenige MB)
+GROESSE_MAX = 200 * 1024 * 1024
+
+
+def adresse_erlaubt(url):
+    u = urllib.parse.urlparse(url or "")
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and (host in ERLAUBTE_HOSTS or host.endswith(ERLAUBTE_DOMAIN))
+
+
+def _hole(url, timeout=60, accept=None, max_bytes=GROESSE_MAX):
+    if not adresse_erlaubt(url):
+        raise RuntimeError("Unerwartete Download-Adresse: %s" % url)
     h = {"User-Agent": "%s/%s" % (APP, VERSION)}
     if accept:
         h["Accept"] = accept
     with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
-        return r.read()
+        # GitHub leitet Downloads auf einen eigenen Server um: auch das Ziel muss erlaubt sein
+        if not adresse_erlaubt(r.geturl()):
+            raise RuntimeError("Unerwartete Weiterleitung: %s" % r.geturl())
+        daten = r.read(max_bytes + 1)
+    if len(daten) > max_bytes:
+        raise RuntimeError("Download groesser als erwartet, abgebrochen.")
+    return daten

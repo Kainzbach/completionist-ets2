@@ -4,7 +4,7 @@
 """Mit Windows starten (Verknüpfung im Autostart-Ordner)."""
 import logging, os, subprocess
 
-from system.pfade import programm_datei
+from system.pfade import KEIN_FENSTER, programm_datei, windows_programm
 from system.version import APP
 
 
@@ -21,8 +21,11 @@ def autostart_setzen(an):
     if not an:
         try:
             os.remove(p)
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            log.exception("Autostart entfernen")
+            return False
         return True
     if os.name != "nt":
         return False
@@ -31,8 +34,8 @@ def autostart_setzen(an):
           "$s.Arguments='--autostart';$s.WorkingDirectory='%s';$s.Save()"
           % (p.replace("'", "''"), ziel.replace("'", "''"), os.path.dirname(ziel).replace("'", "''")))
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                           capture_output=True, timeout=30, creationflags=0x08000000)
+        r = subprocess.run([windows_programm("System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", ps],
+                           capture_output=True, timeout=30, creationflags=KEIN_FENSTER)
         return r.returncode == 0 and os.path.isfile(p)
     except Exception:
         log.exception("Autostart setzen")

@@ -8,7 +8,7 @@ import re
 APP = "Completionist"
 
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 # Testbuilds: die Bau-Pipeline legt system/build_info.py mit der Commit-Kennung an (nicht bei Releases).
 try:
@@ -18,7 +18,7 @@ except ImportError:
 ANZEIGE_VERSION = VERSION + (" (Test %s)" % BUILD if BUILD else "")
 
 
-# Repository fuer Updates und "Problem melden". Fuer die Veroeffentlichung anpassen.
+# Repository fuer Updates und "Problem melden"
 REPO = "Kainzbach/completionist-ets2"
 
 
@@ -28,4 +28,14 @@ STEAM_SPIELEN = "steam://rungameid/227300"
 
 
 def version_tupel(v):
-    return tuple(int(x) for x in re.findall(r"\d+", v or "0")[:3])
+    """Vergleichbare Form einer Version: "v0.3.0" -> (0, 3, 0, 1, 0); "0.3.0-rc2" -> (0, 3, 0, 0, 2), also
+    kleiner als die fertige 0.3.0; "1.0" == "1.0.0". Keine Version erkennbar: () (zaehlt als falsch)."""
+    m = re.match(r"\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.\d+)*(.*)$", v or "")
+    if not m:
+        return ()
+    zahlen = tuple(int(x or 0) for x in m.groups()[:3])
+    zusatz = m.group(4).strip(" -_.")
+    if not zusatz:
+        return zahlen + (1, 0)
+    n = re.search(r"\d+", zusatz)
+    return zahlen + (0, int(n.group(0)) if n else 0)

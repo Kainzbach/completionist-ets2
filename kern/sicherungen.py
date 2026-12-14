@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
-"""Sicherungen der Spielstände (die letzten 10 je Speicherplatz)."""
-import json, os, shutil, time
+"""Sicherungen der Spielstände: die letzten 20 je Speicherplatz, dazu immer die allererste (der Stand, bevor
+Completionist den Speicherplatz zum ersten Mal verändert hat)."""
+import filecmp, os, shutil, time
 
-from system.pfade import json_lesen
+from system.pfade import json_lesen, json_schreiben
 
 
 class Sicherungen:
@@ -18,28 +19,41 @@ class Sicherungen:
         return d
 
     def anlegen(self, schluessel, game_sii, beschreibung, schonen=None):
+        """Legt eine Sicherung an und liefert (Pfad, neu). Gleicht game_sii der neuesten Sicherung Byte fuer Byte,
+        wird keine weitere Kopie angelegt (neu = False): sonst koennte ein wiederholter Fehlversuch die
+        Rotation mit lauter gleichen Kopien fuellen und die echten Rueckfallpunkte verdraengen."""
         d = self._dir(schluessel)
+        alle = self.liste(schluessel)
+        if alle and filecmp.cmp(alle[0][1], game_sii, shallow=False):
+            return alle[0][1], False
         stempel = time.strftime("%Y%m%d-%H%M%S")
-        # gleiche Sekunde: fortlaufend nummerieren, immer höher als die vorhandenen (nie eine Lücke füllen,
-        # sonst wäre die neue Sicherung die "älteste" und würde gleich wieder gelöscht)
+        # gleiche Sekunde: fortlaufend nummerieren, immer hoeher als die vorhandenen (nie eine Luecke fuellen,
+        # sonst waere die neue Sicherung die "aelteste" und wuerde gleich wieder geloescht)
         schon = [_reihenfolge(("", f, None))[2] for f in os.listdir(d)
                  if f.endswith(".sii") and (f == stempel + ".sii" or f.startswith(stempel + "-"))]
         ziel = os.path.join(d, stempel + (".sii" if not schon else "-%d.sii" % (max(schon) + 1)))
         shutil.copy2(game_sii, ziel)
-        with open(ziel[:-4] + ".json", "w", encoding="utf-8") as fh:
-            json.dump({"zeit": time.strftime("%Y-%m-%d %H:%M:%S"), **beschreibung}, fh, ensure_ascii=False)
-        alle = self.liste(schluessel)
-        for _, pfad, _ in alle[self.behalten:]:
+        meta = {"zeit": time.strftime("%Y-%m-%d %H:%M:%S"), **beschreibung}
+        if not alle:
+            meta["erste"] = True                   # der Stand vor der ersten Aenderung: wird nie geloescht
+        json_schreiben(ziel[:-4] + ".json", meta, ensure_ascii=False)
+        rotierbar = [e for e in self.liste(schluessel) if not e[2].get("erste")]
+        for _, pfad, _ in rotierbar[self.behalten:]:
             if schonen and os.path.normcase(os.path.abspath(pfad)) == os.path.normcase(os.path.abspath(schonen)):
-                continue                       # die Sicherung, die gerade zurückgeholt wird, nicht löschen
-            for p in (pfad, pfad[:-4] + ".json"):
-                try:
-                    os.remove(p)
-                except OSError:
-                    pass
-        return ziel
+                continue                           # die Sicherung, die gerade zurueckgeholt wird, nicht loeschen
+            self.entfernen(pfad)
+        return ziel, True
+
+    @staticmethod
+    def entfernen(pfad):
+        for p in (pfad, pfad[:-4] + ".json"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
 
     def liste(self, schluessel):
+        """[(Zeit, Pfad, Beschreibung)], neueste zuerst."""
         d = self._dir(schluessel)
         erg = []
         for f in os.listdir(d):
@@ -47,15 +61,17 @@ class Sicherungen:
                 p = os.path.join(d, f)
                 try:
                     meta = json_lesen(p[:-4] + ".json")
+                    if not isinstance(meta, dict):
+                        raise ValueError
                 except (OSError, ValueError):
                     meta = {"zeit": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(p)))}
-                erg.append((meta.get("zeit", ""), p, meta))
+                erg.append((str(meta.get("zeit", "")), p, meta))
         return sorted(erg, key=_reihenfolge, reverse=True)
 
 
 def _reihenfolge(eintrag):
-    """Neueste zuerst. Mehrere Sicherungen in derselben Sekunde heißen 20261208-190500.sii, …-1.sii, …-2.sii:
-    die Nummer zählt als Zahl (sonst stünde …-10 vor …-2 und die erste vor allen)."""
+    """Neueste zuerst. Mehrere Sicherungen in derselben Sekunde heissen 20261208-190500.sii, …-1.sii, …-2.sii:
+    die Nummer zaehlt als Zahl (sonst stuende …-10 vor …-2 und die erste vor allen)."""
     zeit, pfad, _ = eintrag
     name = os.path.basename(pfad)[:-4]
     teile = name.split("-")

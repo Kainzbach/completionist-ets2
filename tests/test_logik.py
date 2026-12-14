@@ -13,6 +13,16 @@ from spiel import defs, dlc, karte, spielstand as sst  # noqa: E402
 from system import einzelstart, konfig, pfade, spielsuche, updates  # noqa: E402
 
 U = lambda n: (1 << 62) + n
+
+
+def _schreibe(inhalt, pfad, modus="w", **kw):
+    with open(pfad, modus, **kw) as fh:
+        fh.write(inhalt)
+
+
+def _lies(pfad, modus="r", **kw):
+    with open(pfad, modus, **kw) as fh:
+        return fh.read()
 LAND_ID = 26
 FLAG = (LAND_ID << 8) | (LAND_ID << 16)
 
@@ -65,19 +75,19 @@ def baue_testwelt(ordner):
     d = os.path.join(ordner, "spiel", "def", "def")
     for u in ("country", "city", "photo_album", "world"):
         os.makedirs(os.path.join(d, u))
-    open(os.path.join(d, "country", "testland.sui"), "w").write(
-        "country_data : country.data.testland\n{\n\tcountry_id: %d\n}\n" % LAND_ID)
+    _schreibe(
+        "country_data : country.data.testland\n{\n\tcountry_id: %d\n}\n" % LAND_ID, os.path.join(d, "country", "testland.sui"), "w")
     for s, n in (("alpha", "Alphastadt"), ("beta", "Betadorf"), ("gamma", "Gammaweiler")):
-        open(os.path.join(d, "city", s + ".sui"), "w", encoding="utf-8").write(
-            'city_data : city.%s\n{\n\tcity_name: "%s"\n\tcountry: testland\n}\n' % (s, n))
-    open(os.path.join(d, "photo_album", "landmarks.sui"), "w").write(
+        _schreibe(
+            'city_data : city.%s\n{\n\tcity_name: "%s"\n\tcountry: testland\n}\n' % (s, n), os.path.join(d, "city", s + ".sui"), "w", encoding="utf-8")
+    _schreibe(
         'photo_album_item : album.landmarks.turm\n{\n\tname: "@@landmark_turm@@"\n\tdlc_id: base\n}\n'
         'photo_album_group : album.landmarks.testland\n{\n\tname: "@@algr_testland@@"\n'
-        '\titems[]: album.landmarks.turm\n}\n')
+        '\titems[]: album.landmarks.turm\n}\n', os.path.join(d, "photo_album", "landmarks.sui"), "w")
     loc = os.path.join(ordner, "spiel", "locale", "locale", "de_de")
     os.makedirs(loc)
-    open(os.path.join(loc, "local.sii"), "w", encoding="utf-8").write(
-        'SiiNunit\n{\nlocalization_db : .localization {\n key[]: "landmark_turm"\n val[]: "Großer Turm"\n}\n}\n')
+    _schreibe(
+        'SiiNunit\n{\nlocalization_db : .localization {\n key[]: "landmark_turm"\n val[]: "Großer Turm"\n}\n}\n', os.path.join(loc, "local.sii"), "w", encoding="utf-8")
     return os.path.join(ordner, "spiel"), [os.path.join(ordner, "spiel", x) for x in ("def", "locale")]
 
 
@@ -102,13 +112,27 @@ class Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="completionist_test_")
+        # Datenordner der Tests im Temp-Ordner (nie im echten Benutzerordner)
+        cls._localappdata = os.environ.get("LOCALAPPDATA")
+        os.environ["LOCALAPPDATA"] = os.path.join(cls.tmp, "localappdata")
         karte, defs = baue_testwelt(cls.tmp)
         cls.index = kartenindex.baue_index(karte, defs)
         cls.ans = kartenindex.sicht(cls.index, None)
 
     @classmethod
     def tearDownClass(cls):
+        if cls._localappdata is None:
+            os.environ.pop("LOCALAPPDATA", None)
+        else:
+            os.environ["LOCALAPPDATA"] = cls._localappdata
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def neuer_ordner(self, name):
+        """Eigener, leerer Ordner je Test (Tests beeinflussen sich nicht ueber gemeinsame Dateien)."""
+        p = os.path.join(self.tmp, "%s_%s" % (self._testMethodName, name))
+        shutil.rmtree(p, ignore_errors=True)
+        os.makedirs(p)
+        return p
 
     def test_index(self):
         ld = self.index["laender"]["testland"]
@@ -212,9 +236,9 @@ class Test(unittest.TestCase):
                          ("autosave", "Autosave")):
             o = os.path.join(prof, "save", nr)
             os.makedirs(o, exist_ok=True)
-            open(os.path.join(o, "game.sii"), "w", newline="").write(spielstand(["alpha"]))
-            open(os.path.join(o, "info.sii"), "w").write('SiiNunit\n{\nsave_container : _n {\n name: %s\n}\n}\n'
-                                                         % (name if nr == "1" else '"%s"' % name))
+            _schreibe(spielstand(["alpha"]), os.path.join(o, "game.sii"), "w", newline="")
+            _schreibe('SiiNunit\n{\nsave_container : _n {\n name: %s\n}\n}\n'
+                                                         % (name if nr == "1" else '"%s"' % name), os.path.join(o, "info.sii"), "w")
         daten = os.path.join(self.tmp, "daten")
         os.makedirs(daten, exist_ok=True)
         e = {"praefix": "Completionist"}
@@ -226,7 +250,7 @@ class Test(unittest.TestCase):
         self.assertEqual(len(gesp), 2)
         self.assertTrue(all(x["erstes_mal"] and x["geschrieben"] for x in gesp))
         for nr in ("2", "autosave"):
-            self.assertEqual(open(os.path.join(prof, "save", nr, "game.sii"), newline="").read(),
+            self.assertEqual(_lies(os.path.join(prof, "save", nr, "game.sii"), newline=""),
                              spielstand(["alpha"]))
         self.assertEqual([x for x in w.schritt() if x["typ"] == "gespeichert"], [])
         # Rueckgaengig
@@ -234,7 +258,7 @@ class Test(unittest.TestCase):
         sich = w.sich.liste(key)
         self.assertEqual(len(sich), 1)
         self.assertTrue(w.zurueckholen(key, sich[0][1]))
-        self.assertEqual(open(os.path.join(prof, "save", "1", "game.sii"), newline="").read(),
+        self.assertEqual(_lies(os.path.join(prof, "save", "1", "game.sii"), newline=""),
                          spielstand(["alpha"]))
         # Neustart des Programms: nichts doppelt, Zustand bleibt
         w2 = waechter.Waechter(lambda: [prof], self.index, lambda: e, daten)
@@ -245,9 +269,9 @@ class Test(unittest.TestCase):
         prof = os.path.join(self.tmp, "profil_neustart")
         o = os.path.join(prof, "save", "1")
         os.makedirs(o, exist_ok=True)
-        open(os.path.join(o, "info.sii"), "w").write('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n')
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n', os.path.join(o, "info.sii"), "w")
         g = os.path.join(o, "game.sii")
-        open(g, "w", newline="").write(spielstand(["alpha"]))
+        _schreibe(spielstand(["alpha"]), g, "w", newline="")
         daten = os.path.join(self.tmp, "daten_neustart")
         os.makedirs(daten, exist_ok=True)
         e = {"praefix": "Completionist"}
@@ -255,7 +279,7 @@ class Test(unittest.TestCase):
         w.schritt()
         self.assertTrue(os.path.exists(os.path.join(daten, "letzter_stand.json")))
         # Programm aus; im Spiel Video angesehen und gespeichert; Programm wieder an
-        open(g, "w", newline="").write(spielstand(["alpha"], videos=[U(4)]))
+        _schreibe(spielstand(["alpha"], videos=[U(4)]), g, "w", newline="")
         w2 = waechter.Waechter(lambda: [prof], self.index, lambda: e, daten)
         with self.assertLogs("completionist", "INFO") as protokoll:
             gesp = [x for x in w2.schritt() if x["typ"] == "gespeichert"]
@@ -263,7 +287,7 @@ class Test(unittest.TestCase):
         self.assertEqual(len(gesp), 1)
         self.assertEqual(gesp[0]["neu"], {"testland": {"videos": [U(4)]}})
         # kaputte Datei: kein Absturz, nur kein Vergleich
-        open(os.path.join(daten, "letzter_stand.json"), "w").write("{kaputt")
+        _schreibe("{kaputt", os.path.join(daten, "letzter_stand.json"), "w")
         waechter.Waechter(lambda: [prof], self.index, lambda: e, daten).schritt()
 
     def test_sprachdatei_paare(self):
@@ -284,7 +308,7 @@ class Test(unittest.TestCase):
         self.assertNotIn("landmark_ohne_text", paare)
         o = os.path.join(self.tmp, "lok", "locale", "de_de")
         os.makedirs(o, exist_ok=True)
-        open(os.path.join(o, "local.sii"), "w", encoding="utf-8").write(text)
+        _schreibe(text, os.path.join(o, "local.sii"), "w", encoding="utf-8")
         lok = defs.lies_lokal([os.path.join(self.tmp, "lok")], {"landmark_etna", "landmark_favazzina"})
         self.assertEqual(lok["de"], {"landmark_etna": "\u00c4tna", "landmark_favazzina": "Favazzina-Br\u00fccke"})
 
@@ -297,6 +321,10 @@ class Test(unittest.TestCase):
                          [("kartenmod", "ProMods Europe"), ("kartenmod_vielleicht", "Country Name Map")])
         self.assertEqual(mw(["RusMap", "Road Connection"]), [("kartenmod", "RusMap, Road Connection")])
         self.assertEqual(mw(["Real Fuel Prices"]), [("mods", "Real Fuel Prices")])
+        # schon gemeldet: weiche Hinweise nicht noch einmal, bekannte Kartenmods immer
+        self.assertEqual(mw(["Country Name Map", "Real Fuel Prices"], {"Country Name Map", "Real Fuel Prices"}), [])
+        self.assertEqual(mw(["Country Name Map", "Neue Mod"], {"Country Name Map"}), [("mods", "Neue Mod")])
+        self.assertEqual(mw(["ProMods Europe"], {"ProMods Europe"}), [("kartenmod", "ProMods Europe")])
 
     def test_neuere_version_uebernimmt(self):
         """Laeuft eine aeltere Version, beendet sie sich und die neue startet; gleiche Version -> nach vorn holen."""
@@ -334,10 +362,10 @@ class Test(unittest.TestCase):
         """In den Spieldaten steht bei Pecs 'Hungary' statt 'hungary'; Pecs muss trotzdem zu Ungarn zaehlen."""
         o = os.path.join(self.tmp, "defs_gross", "def", "city")
         os.makedirs(o, exist_ok=True)
-        open(os.path.join(o, "hu.sii"), "w", encoding="utf-8").write(
+        _schreibe(
             "SiiNunit\n{\ncity_data : city.pecs {\n city_name: \"P\u00e9cs\"\n country: Hungary\n}\n"
             "city_data : city.szeged {\n city_name: \"Szeged\"\n country: hungary\n}\n"
-            "country_data : country.data.Hungary {\n country_id: 13\n}\n}\n")
+            "country_data : country.data.Hungary {\n country_id: 13\n}\n}\n", os.path.join(o, "hu.sii"), "w", encoding="utf-8")
         d = defs.lies_defs_voll([os.path.join(self.tmp, "defs_gross")])
         self.assertEqual(d["staedte"], {"pecs": "hungary", "szeged": "hungary"})
         self.assertEqual(d["laender"], {"hungary": 13})
@@ -351,30 +379,143 @@ class Test(unittest.TestCase):
         prof = os.path.join(self.tmp, "profil_halb")
         o = os.path.join(prof, "save", "1")
         os.makedirs(o, exist_ok=True)
-        open(os.path.join(o, "info.sii"), "w").write('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n')
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n', os.path.join(o, "info.sii"), "w")
         g = os.path.join(o, "game.sii")
         halb = voll[: len(voll) // 2]
-        open(g, "w", newline="").write(halb)
+        _schreibe(halb, g, "w", newline="")
         daten = os.path.join(self.tmp, "daten_halb")
         os.makedirs(daten, exist_ok=True)
         w = waechter.Waechter(lambda: [prof], self.index, lambda: {"praefix": "Completionist"}, daten)
-        self.assertEqual([e for e in w.schritt() if e["typ"] in ("gespeichert", "fehler")], [])
-        self.assertEqual(open(g, newline="").read(), halb)          # unveraendert
+        evs = [e for e in w.schritt() if e["typ"] in ("gespeichert", "fehler")]
+        self.assertEqual([(e["typ"], e["art"]) for e in evs], [("fehler", "unvollstaendig")])   # einmal gemeldet
+        self.assertEqual(w.schritt(), [])                            # nicht alle paar Sekunden erneut
+        self.assertEqual(_lies(g, newline=""), halb)          # unveraendert
 
-    def test_update_sieht_beta(self):
+    def test_klammer_in_namen(self):
+        """Eine geschweifte Klammer in einem Text (z. B. Firmenname) darf den Stand nicht unvollstaendig machen."""
+        voll = spielstand(["alpha"]).replace("economy : _nameless.1 {",
+                                             'economy : _nameless.1 {\r\n name: "Fa{rm \\" {"')
+        self.assertTrue(sst.spielstand_vollstaendig(voll))
+        self.assertFalse(sst.spielstand_vollstaendig(voll.rstrip()[:-1]))
+
+    def test_update_ohne_vorabversionen(self):
+        """Pre-releases (z. B. ein Pruef-Build) und Entwuerfe werden nie als Update angeboten."""
         rel = [{"tag_name": "v1.1.0", "draft": False, "prerelease": True},
                {"tag_name": "v1.0.0", "draft": False, "prerelease": False},
                {"tag_name": "v1.2.0", "draft": True, "prerelease": False}]
-        self.assertEqual(updates.neueste_version(rel)["tag_name"], "v1.1.0")
+        self.assertEqual(updates.neueste_version(rel)["tag_name"], "v1.0.0")
         self.assertIsNone(updates.neueste_version([]))
 
-    def test_sicherungen_begrenzt(self):
-        s = sicherungen.Sicherungen(os.path.join(self.tmp, "sich"), behalten=3)
-        q = os.path.join(self.tmp, "q.sii")
-        open(q, "w").write("x")
+    def test_versionsvergleich(self):
+        from system.version import version_tupel as v
+        self.assertLess(v("0.3.0-rc1"), v("0.3.0"))             # wer die rc hat, bekommt die fertige angeboten
+        self.assertLess(v("0.3.0-rc1"), v("0.3.0-rc2"))
+        self.assertLess(v("v0.2.1"), v("0.3.0-beta"))
+        self.assertEqual(v("1.0"), v("1.0.0"))
+        self.assertEqual(v("v0.3.0"), v("0.3.0"))
+        self.assertFalse(v("kein-tag"))
+
+    def test_download_nur_von_github(self):
+        from system import netz
+        self.assertTrue(netz.adresse_erlaubt("https://api.github.com/repos/x/y/releases"))
+        self.assertTrue(netz.adresse_erlaubt("https://github.com/x/y/releases/download/v1/a.exe"))
+        self.assertTrue(netz.adresse_erlaubt("https://release-assets.githubusercontent.com/a"))
+        for url in ("http://github.com/x", "https://github.com.boese.de/x", "https://boese.de/github.com",
+                    "file:///C:/x.exe", "", None):
+            self.assertFalse(netz.adresse_erlaubt(url), url)
+        with self.assertRaises(RuntimeError):
+            netz._hole("https://boese.de/setup.exe")
+
+    def test_sicherungen_begrenzt_erste_bleibt(self):
+        o = self.neuer_ordner("sich")
+        s = sicherungen.Sicherungen(o, behalten=3)
+        q = os.path.join(o, "q.sii")
         for i in range(5):
+            _schreibe("stand %d" % i, q, "w")
             s.anlegen("p/1", q, {"staedte": [str(i)]})
-        self.assertEqual(len(s.liste("p/1")), 3)
+        liste = s.liste("p/1")
+        self.assertEqual(len(liste), 4)                               # 3 rotierende + die allererste
+        self.assertEqual(_lies(liste[-1][1]), "stand 0")
+        self.assertTrue(liste[-1][2].get("erste"))
+
+    def test_gleiche_sicherung_nicht_doppelt(self):
+        """Ist der Stand unveraendert (z. B. wiederholter Fehlversuch), entsteht keine weitere Kopie."""
+        o = self.neuer_ordner("sich")
+        s = sicherungen.Sicherungen(o, behalten=3)
+        q = os.path.join(o, "q.sii")
+        _schreibe("gleich", q, "w")
+        pfade_neu = [s.anlegen("p/1", q, {"nr": i}) for i in range(5)]
+        self.assertEqual(len(s.liste("p/1")), 1)
+        self.assertEqual([neu for _, neu in pfade_neu], [True, False, False, False, False])
+
+    def test_schreibfehler_verdraengt_keine_sicherungen(self):
+        """Gesperrte game.sii (Virenscanner, Cloud): keine Sicherungsflut, Fehler nur einmal, Spielstand bleibt."""
+        prof = self.neuer_ordner("profil")
+        o = os.path.join(prof, "save", "1")
+        os.makedirs(o)
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n', os.path.join(o, "info.sii"), "w")
+        g = os.path.join(o, "game.sii")
+        daten = self.neuer_ordner("daten")
+        w = waechter.Waechter(lambda: [prof], self.index, lambda: {"praefix": "Completionist"}, daten)
+        key = "%s/1" % os.path.basename(prof)
+        # drei echte Sicherungen aus frueheren Staenden
+        for i in range(3):
+            _schreibe(spielstand(["alpha"]) + " " * i, g, "w", newline="")
+            w.sich.anlegen(key, g, {"art": "frueher", "nr": i})
+        vorher = sorted(p for _, p, _ in w.sich.liste(key))
+        _schreibe(spielstand(["alpha"]), g, "w", newline="")
+        inhalt = _lies(g, newline="")
+        alt = waechter.atomar_schreiben
+
+        def gesperrt(*a, **kw):
+            raise PermissionError(13, "gesperrt")
+        waechter.atomar_schreiben = gesperrt
+        try:
+            evs = []
+            for _ in range(25):
+                evs += [e for e in w.schritt() if e["typ"] == "fehler"]
+        finally:
+            waechter.atomar_schreiben = alt
+        self.assertEqual([e["art"] for e in evs], ["schreiben"])        # einmal gemeldet, nicht 25-mal
+        self.assertEqual(sorted(p for _, p, _ in w.sich.liste(key)), vorher)   # alte Sicherungen alle da
+        self.assertEqual(_lies(g, newline=""), inhalt)           # Spielstand unveraendert
+        self.assertFalse(os.path.exists(g + ".neu"))
+        # beim naechsten Speichern klappt es
+        _schreibe(" ", g, "a", newline="")
+        self.assertTrue(any(e["typ"] == "gespeichert" and e["geschrieben"] for e in w.schritt()))
+
+    def test_spiel_speichert_waehrend_bearbeitung(self):
+        """Speichert das Spiel zwischen Lesen und Schreiben neu, wird der neuere Stand nicht ueberschrieben."""
+        prof = self.neuer_ordner("profil")
+        o = os.path.join(prof, "save", "1")
+        os.makedirs(o)
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n', os.path.join(o, "info.sii"), "w")
+        g = os.path.join(o, "game.sii")
+        _schreibe(spielstand(["alpha"]), g, "w", newline="")
+        w = waechter.Waechter(lambda: [prof], self.index, lambda: {"praefix": "Completionist"}, self.neuer_ordner("d"))
+        neuer = spielstand(["alpha", "beta"], name="neu").replace("unlocked_recruitments: 0",
+                                                                  "unlocked_recruitments: 0\r\n money_account: 4242")
+        alt = waechter.bearbeite
+
+        def bearbeite_und_spiel_speichert(*a, **kw):
+            erg = alt(*a, **kw)
+            _schreibe(neuer, g, "w", newline="")
+            os.utime(g, (time.time() + 5, time.time() + 5))
+            return erg
+        waechter.bearbeite = bearbeite_und_spiel_speichert
+        try:
+            w.schritt()
+        finally:
+            waechter.bearbeite = alt
+        self.assertEqual(_lies(g, newline=""), neuer)          # der neuere Stand ist noch da
+        self.assertEqual(w.sich.liste("%s/1" % os.path.basename(prof)), [])
+        evs = w.schritt()                                              # naechster Durchlauf bearbeitet ihn
+        self.assertTrue(any(e["typ"] == "gespeichert" for e in evs))
+        self.assertIn("money_account: 4242", _lies(g, newline=""))
+
+    def test_zurueckholen_ohne_platz(self):
+        w = waechter.Waechter(lambda: [], self.index, lambda: {"praefix": "Completionist"}, self.neuer_ordner("d"))
+        self.assertFalse(w.zurueckholen("weg/1", os.path.join(self.tmp, "gibt_es_nicht.sii")))
 
     def test_neu_text_protokoll(self):
         z = regeln.neu_text({"spain": {"trophaeen": ["landmarks.madrid"], "staedte": ["madrid"]},
@@ -391,16 +532,18 @@ class Test(unittest.TestCase):
             from Crypto.Cipher import AES
             from Crypto.Util.Padding import pad
         except ImportError:
+            if os.environ.get("COMPLETIONIST_CI"):                     # im Bau muss der Test laufen
+                raise
             self.skipTest("pycryptodome fehlt")
         text = spielstand(["alpha"])
         iv = bytes(range(16))
         daten = AES.new(sst.SII_KEY, AES.MODE_CBC, iv).encrypt(pad(zlib.compress(text.encode("utf-8")), 16))
         roh = b"ScsC" + bytes(32) + iv + struct.pack("<I", len(text)) + daten
         p = os.path.join(self.tmp, "verschluesselt.sii")
-        open(p, "wb").write(roh)
+        _schreibe(roh, p, "wb")
         self.assertEqual(sst.lese_spielstand(p), text)
         for kopf, art in ((b"BSII" + bytes(20), "binaer"), (b"irgendwas", "unbekannt")):
-            open(p, "wb").write(kopf)
+            _schreibe(kopf, p, "wb")
             with self.assertRaises(sst.SpielstandFehler) as f:
                 sst.lese_spielstand(p)
             self.assertEqual(f.exception.art, art)
@@ -418,16 +561,17 @@ class Test(unittest.TestCase):
         self.assertEqual(len(neu), len(firmen) - 1)                 # nur false -> true
 
     def test_sicherungen_behalten(self):
-        o = os.path.join(self.tmp, "sicherungen_test")
-        g = os.path.join(self.tmp, "sich_game.sii")
-        open(g, "w").write("SiiNunit\n{\n}\n")
+        o = self.neuer_ordner("sicherungen")
+        g = os.path.join(o, "sich_game.sii")
         sich = sicherungen.Sicherungen(o, behalten=10)
         for i in range(13):
+            _schreibe("SiiNunit\n{\n%d\n}\n" % i, g, "w")
             sich.anlegen("profil/1", g, {"art": "test", "nr": i})
         liste = sich.liste("profil/1")
-        self.assertEqual(len(liste), 10)
+        self.assertEqual(len(liste), 11)                             # 10 + die allererste
         self.assertEqual(liste[0][2]["nr"], 12)                      # neueste zuerst
-        self.assertEqual(len([f for f in os.listdir(os.path.join(o, "profil__1")) if f.endswith(".json")]), 10)
+        self.assertEqual(liste[-1][2]["nr"], 0)
+        self.assertEqual(len([f for f in os.listdir(os.path.join(o, "profil__1")) if f.endswith(".json")]), 11)
 
     def test_aelteste_sicherung_zurueckholen(self):
         # Sind alle Plaetze voll, darf das Sichern vor dem Zurueckholen die gewaehlte (aelteste) nicht loeschen
@@ -435,11 +579,11 @@ class Test(unittest.TestCase):
         g = os.path.join(self.tmp, "sich_voll_game.sii")
         sich = sicherungen.Sicherungen(o, behalten=20)
         for i in range(20):
-            open(g, "w").write("stand %d" % i)
+            _schreibe("stand %d" % i, g, "w")
             sich.anlegen("p/1", g, {"art": "test", "nr": i})
         aelteste = sich.liste("p/1")[-1][1]
-        self.assertEqual(open(aelteste).read(), "stand 0")
-        open(g, "w").write("jetzt")
+        self.assertEqual(_lies(aelteste), "stand 0")
+        _schreibe("jetzt", g, "w")
         sich.anlegen("p/1", g, {"art": "vor_zurueckholen"}, schonen=aelteste)
         self.assertTrue(os.path.isfile(aelteste))
         self.assertEqual(sicherungen.Sicherungen(o).behalten, 20)
@@ -486,7 +630,7 @@ class Test(unittest.TestCase):
         self.assertEqual(bericht.betreff(k), "Completionist – %s; v%s" % (k, bericht.VERSION))
         self.assertIn("completionist%40kainzbach.com", bericht.mail_url("a b", "c").replace("@", "%40"))
         stand = os.path.join(self.tmp, "stand_game.sii")
-        open(stand, "w").write("SiiNunit")
+        _schreibe("SiiNunit", stand, "w")
         p = bericht.problembericht(os.path.join(self.tmp, "berichte"), "Text", k, (stand, [stand]))
         self.assertTrue(p.endswith("Completionist_%s.zip" % k))
         namen = zipfile.ZipFile(p).namelist()
@@ -560,9 +704,9 @@ class Test(unittest.TestCase):
         d = os.path.join(self.tmp, "tragbar")
         os.makedirs(d, exist_ok=True)
         exe = os.path.join(d, "Completionist.exe")
-        open(exe, "w").close()
+        _schreibe("", exe, "w")
         self.assertTrue(pfade.ist_tragbar(exe))
-        open(os.path.join(d, "unins000.exe"), "w").close()
+        _schreibe("", os.path.join(d, "unins000.exe"), "w")
         self.assertFalse(pfade.ist_tragbar(exe))
         self.assertFalse(pfade.ist_tragbar())          # aus dem Quellcode gestartet
 
@@ -591,21 +735,48 @@ class Test(unittest.TestCase):
 
     def test_nach_beenden_starten(self):
         """Setup/Deinstallation starten erst nach einer Pause (sonst bricht das unsichtbare Setup ab, weil
-        Completionist noch laeuft) – mit Setup-Log neben dem Installationsprogramm."""
+        Completionist noch laeuft) – mit Setup-Log neben dem Installationsprogramm. Pfad und Argumente stehen nicht
+        in der Befehlszeile, sondern in Umgebungsvariablen (% und & im Pfad duerfen nichts kaputt machen)."""
         from system import pfade, updates
+        ordner = os.path.join(self.neuer_ordner("Max & 100%"), "updates")
+        os.makedirs(ordner)
+        setup = os.path.join(ordner, "Completionist-Setup-9.9.9.exe")
+        _schreibe("", setup)
         aufrufe = []
         alt = pfade.subprocess.Popen
-        pfade.subprocess.Popen = lambda befehl, **kw: aufrufe.append(befehl)
+        pfade.subprocess.Popen = lambda befehl, **kw: aufrufe.append((befehl, kw))
         try:
-            updates.update_installieren(os.path.join("C:\\x", "updates", "Completionist-Setup-9.9.9.exe"))
+            updates.update_installieren(setup)
+            with self.assertRaises(FileNotFoundError):            # fehlt die Datei, gibt es einen Fehler
+                pfade.nach_beenden_starten(os.path.join(ordner, "fehlt.exe"))
         finally:
             pfade.subprocess.Popen = alt
         self.assertEqual(len(aufrufe), 1)
-        b = aufrufe[0]
-        self.assertTrue(b.startswith("cmd /c timeout /t 3 /nobreak >nul & start \"\" \""), b)
-        for teil in ("Completionist-Setup-9.9.9.exe\"", "/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS",
-                     "setup-log.txt\""):
-            self.assertIn(teil, b)
+        befehl, kw = aufrufe[0]
+        self.assertNotIn("shell", kw)
+        self.assertTrue(befehl.endswith('cmd.exe" /d /v:on /c timeout /t 3 /nobreak >nul & start "" '
+                                        '"!COMPLETIONIST_START!" !COMPLETIONIST_ARGS!'), befehl)
+        self.assertNotIn(ordner, befehl)                             # Pfad nie in der Befehlszeile
+        self.assertEqual(kw["env"]["COMPLETIONIST_START"], setup)
+        for teil in ("/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS", "/NORESTART",
+                     '/LOG="%s"' % os.path.join(ordner, "setup-log.txt")):
+            self.assertIn(teil, kw["env"]["COMPLETIONIST_ARGS"])
+
+    @unittest.skipUnless(os.name == "nt", "nur unter Windows (laeuft im GitHub-Bau)")
+    def test_nach_beenden_starten_echt(self):
+        """Unter Windows wirklich starten: ein Programm in einem Ordner mit & und % im Namen (Kopie von cmd.exe)
+        bekommt seine Argumente unversehrt und legt eine Datei an."""
+        from system import pfade
+        ordner = self.neuer_ordner("Ich & 100% sicher")
+        exe = os.path.join(ordner, "probe.exe")
+        shutil.copy(pfade.windows_programm("System32", "cmd.exe"), exe)
+        ziel = os.path.join(self.neuer_ordner("ergebnis"), "da.txt")
+        pfade.nach_beenden_starten(exe, "/c", 'echo ok>"%s"' % ziel, sekunden=1)
+        for _ in range(80):
+            if os.path.isfile(ziel):
+                break
+            time.sleep(0.25)
+        self.assertTrue(os.path.isfile(ziel))
 
     def test_alle_benutzten_texte_da(self):
         """Jeder feste Schlüssel in tr("...") muss in der Textliste stehen (0.1.0/0.2.0: "upd_da" fehlte)."""
@@ -623,6 +794,276 @@ class Test(unittest.TestCase):
         self.assertEqual(sorted(fehlt), [])
         self.assertTrue(texte.tr("upd_da", "v9.9.9").endswith("v9.9.9") or "v9.9.9" in texte.tr("upd_da", "v9.9.9"))
         self.assertEqual(texte.tr("gibt_es_nicht"), "gibt_es_nicht")
+
+    def test_kaputte_einstellungen(self):
+        """Eine von Hand kaputt gemachte einstellungen.json darf den Start nie verhindern."""
+        pfad = os.path.join(konfig.daten_ordner(), "einstellungen.json")
+        for inhalt in ([1, 2], "text", {"farben": "rot", "einst_offen": "e_spiel", "bedingungen": ["x"],
+                                        "praefix": 5, "tabelle_sort": None, "beta": "ja"}):
+            with open(pfad, "w", encoding="utf-8") as fh:
+                json.dump(inhalt, fh)
+            e = konfig.einstellungen_laden()
+            self.assertIsInstance(e["farben"], dict)
+            self.assertIsInstance(e["einst_offen"], list)
+            self.assertIsInstance(e["bedingungen"], dict)
+            self.assertEqual(e["praefix"], regeln.STANDARD_PRAEFIX)
+            self.assertNotIn("beta", e)                                # alte Testeinstellung entfernt
+        _schreibe("{kaputt", pfad)
+        self.assertEqual(konfig.einstellungen_laden()["praefix"], regeln.STANDARD_PRAEFIX)
+        os.remove(pfad)
+
+    def test_bedingung_als_text(self):
+        """ "false" als Text (von Hand eingetragen) schaltet eine Bedingung nicht ein."""
+        r = regeln.regeln_aus({"bedingungen": {"trophaeen": "false", "videos": False}})
+        self.assertEqual(r["bedingungen"]["trophaeen"], regeln.STANDARD_REGELN["bedingungen"]["trophaeen"])
+        self.assertIs(r["bedingungen"]["videos"], False)
+        self.assertEqual(regeln.regeln_aus({"bedingungen": ["x"]}), regeln.regeln_aus({}))
+
+    def test_ats_ordner_abgelehnt(self):
+        ats = os.path.join(self.neuer_ordner("x"), "Spiele", "Anderes Spiel")
+        os.makedirs(os.path.join(ats, "bin", "win_x64"))
+        for f in ("def.scs", "base.scs", os.path.join("bin", "win_x64", "amtrucks.exe")):
+            _schreibe("", os.path.join(ats, f))
+        self.assertEqual(spielsuche.pruefe_spielordner(ats), "ats")
+        ets = os.path.join(self.neuer_ordner("y"), "Euro Truck Simulator 2")
+        os.makedirs(ets)
+        _schreibe("", os.path.join(ets, "def.scs"))
+        self.assertIsNone(spielsuche.pruefe_spielordner(ets))
+
+    def test_neue_dlc_dateien(self):
+        """Gemeldet werden nur DLC-Dateien, die seit dem Einlesen dazugekommen sind und kein bekannter Karten-DLC
+        sind – nie die vielen Lackierungs-, Bus- oder Anhaenger-DLCs, die schon beim Einlesen da waren."""
+        o = self.neuer_ordner("spiel")
+        alt = ["dlc_bus.scs", "dlc_christmas.scs", "dlc_flags_at.scs", "dlc_east.scs", "base.scs"]
+        for name in alt:
+            _schreibe("", os.path.join(o, name))
+        beim_einlesen = spielsuche.dlc_dateien(o)
+        self.assertNotIn("base.scs", beim_einlesen)
+        self.assertEqual(spielsuche.neue_dlc_dateien(o, beim_einlesen), [])
+        for name in ("dlc_neues_land.scs", "dlc_iberia.scs"):          # neu: unbekannt bzw. bekannter Karten-DLC
+            _schreibe("", os.path.join(o, name))
+        self.assertEqual(spielsuche.neue_dlc_dateien(o, beim_einlesen), ["dlc_neues_land.scs"])
+        self.assertEqual(spielsuche.neue_dlc_dateien(o, None), [])     # alte Kartenuebersicht ohne Liste
+        self.assertEqual(spielsuche.neue_dlc_dateien(os.path.join(o, "fehlt"), []), [])
+
+    def test_hinweise_nur_einmal(self):
+        """Mod- und DLC-Hinweise erscheinen pro Spielstand einmal, nicht bei jedem Speichern."""
+        spiel_o = self.neuer_ordner("spiel")
+        _schreibe("", os.path.join(spiel_o, "dlc_bus.scs"))
+        prof = self.neuer_ordner("profil")
+        o = os.path.join(prof, "save", "1")
+        os.makedirs(o)
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n dependencies: 1\n'
+                  ' dependencies[0]: "mod|cnm|Country Name Map"\n}\n}\n', os.path.join(o, "info.sii"))
+        g = os.path.join(o, "game.sii")
+        index = dict(self.index, dlc_dateien=spielsuche.dlc_dateien(spiel_o))
+        w = waechter.Waechter(lambda: [prof], index, lambda: {"praefix": "Completionist", "spielordner": spiel_o},
+                              self.neuer_ordner("d"))
+
+        def speichern(besucht):
+            _schreibe(spielstand(besucht), g, newline="")
+            os.utime(g, (time.time() + len(besucht), time.time() + len(besucht)))
+            return [x[0] for e in w.schritt() if e["typ"] == "gespeichert" for x in e["warnungen"]]
+        self.assertEqual(speichern(["alpha"]), ["kartenmod_vielleicht"])            # erstes Mal: Hinweis
+        self.assertEqual(speichern(["alpha", "beta"]), [])                          # danach Ruhe
+        _schreibe("", os.path.join(spiel_o, "dlc_neues_land.scs"))                  # neuer DLC seit dem Einlesen
+        self.assertEqual(speichern(["alpha", "beta", "gamma"]), ["dlc_unbekannt"])
+        self.assertEqual(speichern(["beta"]), [])
+
+    def test_anonym_nur_ganze_woerter(self):
+        from system import bericht
+        alt = bericht.finde_profile
+        bericht.finde_profile = lambda: [("/x/4d6178", "Max", "4d6178")]
+        try:
+            t = bericht._anonym("Profil Max: Maximum speed, MAX. 4d6178")
+        finally:
+            bericht.finde_profile = alt
+        self.assertEqual(t, "Profil <Profil>: Maximum speed, <Profil>. <Profil>")
+
+    def test_lange_meldung_nicht_im_link(self):
+        from system import bericht
+        kurz = bericht.mail_url("B", "kurzer Text", "ERSATZ")
+        self.assertIn("kurzer%20Text", kurz)
+        lang = bericht.mail_url("B", "x" * 5000, "ERSATZ")
+        self.assertIn("ERSATZ", lang)
+        self.assertLess(len(lang), 2000)
+        self.assertIn("ERSATZ", bericht.issues_url("T", "ä" * 3000, "ERSATZ"))
+
+    def test_index_laedt_keinen_code(self):
+        """Eine untergeschobene Kartenuebersicht kann beim Laden keinen Code ausfuehren."""
+        import gzip, pickle
+        p = os.path.join(self.neuer_ordner("idx"), "karten_index.gz")
+        kartenindex.speichere_index(self.index, p)
+        self.assertEqual(kartenindex.lade_index(p)["laender"].keys(), self.index["laender"].keys())
+
+        class Boese:
+            def __reduce__(self):
+                return (os.system, ("echo boese",))
+        with gzip.open(p, "wb") as fh:
+            pickle.dump({"version": kartenindex.INDEX_VERSION, "x": Boese()}, fh)
+        with self.assertRaises(pickle.UnpicklingError):
+            kartenindex.lade_index(p)
+
+    def test_farben_aus_einstellungen(self):
+        from texte import texte
+        self.assertTrue(texte.ist_farbe("#a1B2c3"))
+        for f in ("rot", "#12345", None, 5, "#1234567"):
+            self.assertFalse(texte.ist_farbe(f), f)
+
+    def test_protokoll_fasst_wiederholungen_zusammen(self):
+        import logging
+        from system import protokoll
+        ordner = protokoll.protokoll_starten()
+        log = logging.getLogger("completionist")
+        for _ in range(50):
+            log.warning("immer gleich")
+        log.info("danach")
+        text = protokoll.protokoll_lesen(time.strftime("%Y-%m-%d"))
+        self.assertEqual(text.count("immer gleich"), 1)
+        self.assertIn("noch 49x wiederholt", text)
+        self.assertIn("danach", text)
+        self.assertTrue(ordner)
+
+    def test_eigener_extractor_nur_unveraendert(self):
+        from system import extractor
+        exe = os.path.join(self.neuer_ordner("w"), "extractor.exe")
+        _schreibe("eins", exe)
+        e = {"extractor_eigen": exe, "extractor_eigen_sha256": pfade.sha256_datei(exe)}
+        self.assertEqual(extractor.finde_extractor(e), exe)
+        _schreibe("veraendert", exe)
+        self.assertNotEqual(extractor.finde_extractor(e), exe)
+
+    def test_entpacken_begrenzt(self):
+        """Ein praeparierter Spielstand, der sich riesig entpackt, wird abgelehnt statt den Speicher zu fuellen."""
+        import zlib
+        try:
+            from Crypto.Cipher import AES
+            from Crypto.Util.Padding import pad
+        except ImportError:
+            if os.environ.get("COMPLETIONIST_CI"):
+                raise
+            self.skipTest("pycryptodome fehlt")
+        alt = sst.ENTPACKT_MAX
+        sst.ENTPACKT_MAX = 1000
+        try:
+            iv = bytes(16)
+            daten = AES.new(sst.SII_KEY, AES.MODE_CBC, iv).encrypt(pad(zlib.compress(b"SiiNunit" + b" " * 5000), 16))
+            p = os.path.join(self.neuer_ordner("b"), "bombe.sii")
+            _schreibe(b"ScsC" + bytes(32) + iv + struct.pack("<I", 5008) + daten, p, "wb")
+            with self.assertRaises(sst.SpielstandFehler):
+                sst.lese_spielstand(p)
+        finally:
+            sst.ENTPACKT_MAX = alt
+
+    def test_zusammengesetzte_textschluessel(self):
+        """Schluessel, die im Code zusammengesetzt werden (z. B. "m_art_" + Art), muessen alle da sein."""
+        import ast
+        from system import bericht
+        from texte import texte
+        # MODI und AKZENTE aus aussehen.py lesen, ohne tkinter zu laden (fehlt auf manchen Testrechnern)
+        with open(os.path.join(os.path.dirname(HIER), "oberflaeche", "aussehen.py"), encoding="utf-8") as fh:
+            baum = ast.parse(fh.read())
+        werte = {z.targets[0].id: ast.literal_eval(z.value) for z in baum.body
+                 if isinstance(z, ast.Assign) and getattr(z.targets[0], "id", "") in ("MODI", "AKZENTE")}
+        aussehen = type("A", (), werte)
+        keys = ["m_art_" + a for a in bericht.ARTEN] + ["m_info_" + a for a in bericht.ARTEN] + \
+               ["m_frage_" + a for a in bericht.ARTEN] + ["m_fertig_mail", "m_fertig_github"] + \
+               ["garage_%d" % i for i in range(4)] + ["modus_" + m for m in aussehen.MODI] + \
+               ["akzent_" + a for a in aussehen.AKZENTE] + ["balken_kategorie", "balken_fortschritt"] + \
+               ["ordner_" + g for g in ("leer", "fehlt", "profilordner", "falsch", "ats", "unterordner", "ok")] + \
+               ["e_" + k for k in ("autostart", "updates", "ton", "unterstuetzen")] + \
+               ["b_" + k for k in regeln.STANDARD_REGELN["bedingungen"]] + \
+               ["b_garage_i", "b_versteckt_i"] + \
+               ["u_sp_" + k for k in ("zeit", "stand", "danach")] + \
+               ["w_binaer", "w_lesen", "w_schreiben", "w_unvollstaendig", "w_dlc_unbekannt", "w_veraltet"]
+        self.assertEqual([k for k in keys if k not in texte.T], [])
+
+    def test_instanz_fremde_verbindung(self):
+        """Eine stumme Verbindung blockiert die laufende Instanz nicht, und ohne Ausweis laesst sie sich nicht
+        beenden (nur nach vorn holen)."""
+        import socket
+        import time as zeit
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        alt_port, alt_version = einzelstart.INSTANZ_PORT, einzelstart.VERSION
+        einzelstart.INSTANZ_PORT = port
+        try:
+            ereignis = []
+            einzelstart.VERSION = "1.0.0"
+            laufend = einzelstart.EineInstanz(lambda: ereignis.append("zeigen"), lambda: ereignis.append("beendet"))
+            self.assertTrue(laufend.bin_erste())
+            stumm = socket.create_connection(("127.0.0.1", port))      # verbindet sich und schweigt
+            zeit.sleep(2.5)
+            with socket.create_connection(("127.0.0.1", port), timeout=3) as c:   # fremd, ohne Ausweis
+                c.sendall(b"completionist:zeigen 999.0.0\n")
+                self.assertTrue(c.recv(64).startswith(b"ok"))
+            zeit.sleep(.3)
+            self.assertEqual(ereignis, ["zeigen"])
+            stumm.close()
+            laufend.schliessen()
+        finally:
+            einzelstart.INSTANZ_PORT, einzelstart.VERSION = alt_port, alt_version
+
+    def test_neuere_version_wartet_wenn_beschaeftigt(self):
+        """Liest die laufende Version gerade die Karte ein, bleibt sie offen; der neue Start endet."""
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        alt_port, alt_version = einzelstart.INSTANZ_PORT, einzelstart.VERSION
+        einzelstart.INSTANZ_PORT = port
+        try:
+            ereignis = []
+            einzelstart.VERSION = "1.0.0"
+            alt = einzelstart.EineInstanz(lambda: ereignis.append("zeigen"), lambda: ereignis.append("beendet"),
+                                          lambda: False)
+            self.assertTrue(alt.bin_erste())
+            einzelstart.VERSION = "1.0.1"
+            self.assertFalse(einzelstart.EineInstanz(lambda: None, lambda: None).bin_erste())
+            time.sleep(.3)
+            self.assertEqual(ereignis, ["zeigen"])
+            alt.schliessen()
+        finally:
+            einzelstart.INSTANZ_PORT, einzelstart.VERSION = alt_port, alt_version
+
+    def test_mindestversion(self):
+        """<!-- mindestversion: x --> im Release-Text: aeltere Versionen schreiben keine Spielstaende mehr."""
+        rel = [{"tag_name": "v0.4.0", "draft": False, "body": "Text\n<!-- mindestversion: 0.3.2 -->"},
+               {"tag_name": "v0.3.5", "draft": False, "body": "<!-- Mindestversion: v0.3.1 -->"},
+               {"tag_name": "v0.5.0", "draft": True, "body": "<!-- mindestversion: 0.5.0 -->"},
+               {"tag_name": "v0.3.0", "draft": False, "body": None}]
+        self.assertEqual(updates.mindestversion(rel), "0.3.2")              # Entwurf zaehlt nicht
+        self.assertIsNone(updates.mindestversion([{"tag_name": "v1", "body": "ohne"}]))
+        # Tippfehler: Mindestversion, die es (noch) nicht gibt -> sperrt niemanden
+        self.assertIsNone(updates.mindestversion([{"tag_name": "v0.3.4", "draft": False,
+                                                   "body": "<!-- mindestversion: 0.4.0 -->"}]))
+        # nur als Pre-release vorhanden -> zaehlt nicht (wird nie als Update angeboten)
+        self.assertIsNone(updates.mindestversion([{"tag_name": "v0.4.0-rc1", "prerelease": True,
+                                                   "body": "<!-- mindestversion: 0.4.0-rc1 -->"},
+                                                  {"tag_name": "v0.3.4", "body": ""}]))
+        self.assertEqual(updates.mindestversion([{"tag_name": "v0.4.0", "body": "<!-- mindestversion: 0.4.0 -->"}]),
+                         "0.4.0")
+        self.assertTrue(updates.unter_mindestversion("0.3.2", "0.3.1"))
+        self.assertFalse(updates.unter_mindestversion("0.3.2", "0.3.2"))
+        self.assertFalse(updates.unter_mindestversion(None, "0.1.0"))      # keine Angabe / offline: nie sperren
+        # Waechter: gesperrt -> nichts schreiben, Meldung; Sperre weg -> wird aufgedeckt
+        prof = self.neuer_ordner("profil")
+        o = os.path.join(prof, "save", "1")
+        os.makedirs(o)
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n', os.path.join(o, "info.sii"))
+        g = os.path.join(o, "game.sii")
+        _schreibe(spielstand(["alpha"]), g, newline="")
+        inhalt = _lies(g, newline="")
+        w = waechter.Waechter(lambda: [prof], self.index, lambda: {"praefix": "Completionist"}, self.neuer_ordner("d"))
+        w.schreibsperre = "0.3.2"
+        evs = [e for e in w.schritt() if e["typ"] in ("gespeichert", "fehler")]
+        self.assertEqual([e.get("art") for e in evs], ["veraltet"])
+        self.assertEqual(_lies(g, newline=""), inhalt)
+        self.assertEqual(w.sich.liste("%s/1" % os.path.basename(prof)), [])
+        w.schreibsperre = None
+        _schreibe(" ", g, "a", newline="")
+        self.assertTrue(any(e["typ"] == "gespeichert" and e["geschrieben"] for e in w.schritt()))
 
 
 if __name__ == "__main__":

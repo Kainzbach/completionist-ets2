@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Farben und Aussehen: Hell oder Dunkel, dazu eine Akzentfarbe."""
-import os
+import logging, os
 import tkinter as tk
 from tkinter import ttk
+
+log = logging.getLogger("completionist")
 
 MODI = ("hell", "dunkel")
 AKZENTE = ("rot", "orange", "gelb", "lime", "gruen", "tuerkis", "blau", "indigo", "lila", "pink", "grau")
@@ -48,7 +50,7 @@ def windows_dunkel():
         return False
 
 
-def _mischen(a, b, anteil):
+def mischen(a, b, anteil):
     a = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
     b = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return "#%02x%02x%02x" % tuple(round(x + (y - x) * anteil) for x, y in zip(a, b))
@@ -61,8 +63,8 @@ class Palette:
         akz = AKZENT_FARBEN.get(akzent, AKZENT_FARBEN["blau"])[1 if self.dunkel else 0]
         self.akzent = akz
         for k, anteil in (("bg", .07), ("karte", .04), ("zebra", .09), ("linie", .14), ("feld", .03)):
-            b[k] = _mischen(b[k], akz, anteil)                # leichter Farbton der Akzentfarbe im Hintergrund
-        b["auswahl"] = _mischen(b["karte"], akz, .30)
+            b[k] = mischen(b[k], akz, anteil)                # leichter Farbton der Akzentfarbe im Hintergrund
+        b["auswahl"] = mischen(b["karte"], akz, .30)
         b["ok"] = "#7cc152" if self.dunkel else "#2e7d32"
         b["fehler"] = "#ff7b72" if self.dunkel else "#c62828"
         b["warte"] = "#e0b25a" if self.dunkel else "#8a5a00"
@@ -86,7 +88,7 @@ def dunkle_titelleiste(fenster, dunkel):
                                                           ctypes.sizeof(wert)) == 0:
                 break
     except Exception:
-        pass
+        log.info("Dunkle Titelleiste nicht gesetzt", exc_info=True)
 
 # ------------------------------------------------------------ Haekchen
 # Das clam-Thema zeichnet ein angehaktes Kaestchen als Kreuz (sieht aus wie "aus"). Deshalb eigene Bilder:
@@ -116,14 +118,14 @@ def _kaestchen_zeichnen(bild, n, rand, fuell, haken):
                 zeile.append(fuell)
                 continue
             innen = max(0.0, min(1.0, -d - .6))      # 0 = Randlinie, 1 = Innenflaeche
-            farbe = _mischen(rand, fuell, innen)
+            farbe = mischen(rand, fuell, innen)
             if haken:
                 w = n * .13
                 dd = min(_abstand_strecke(cx, cy, n * .24, n * .52, n * .42, n * .70),
                          _abstand_strecke(cx, cy, n * .42, n * .70, n * .77, n * .30))
                 deckung = max(0.0, min(1.0, w / 2 + .5 - dd))
                 if deckung:
-                    farbe = _mischen(farbe, haken, deckung)
+                    farbe = mischen(farbe, haken, deckung)
             zeile.append(farbe)
         zeilen.append("{" + " ".join(zeile) + "}")
     bild.blank()
@@ -144,9 +146,9 @@ def _kreis_zeichnen(bild, n, rand, fuell, punkt):
                 durchsichtig.append((x, y))
                 zeile.append(fuell)
                 continue
-            farbe = _mischen(rand, fuell, max(0.0, min(1.0, (r - d) - .6)))
+            farbe = mischen(rand, fuell, max(0.0, min(1.0, (r - d) - .6)))
             if punkt:
-                farbe = _mischen(farbe, punkt, max(0.0, min(1.0, n * .2 + .5 - d)))
+                farbe = mischen(farbe, punkt, max(0.0, min(1.0, n * .2 + .5 - d)))
             zeile.append(farbe)
         zeilen.append("{" + " ".join(zeile) + "}")
     bild.blank()
@@ -168,13 +170,13 @@ def _haekchen(root, st, p):
         for k in ("aus", "an", "aus_hover", "an_hover", "aus_grau", "an_grau",
                   "r_aus", "r_an", "r_aus_hover", "r_an_hover"):
             _HAKEN[k] = tk.PhotoImage(master=root, width=n, height=n)
-    rand = _mischen(p.text2, p.feld, .25)
-    hover = _mischen(p.akzent, p.feld, .1)
+    rand = mischen(p.text2, p.feld, .25)
+    hover = mischen(p.akzent, p.feld, .1)
     _kaestchen_zeichnen(_HAKEN["aus"], n, rand, p.feld, None)
     _kaestchen_zeichnen(_HAKEN["aus_hover"], n, p.akzent, p.feld, None)
     _kaestchen_zeichnen(_HAKEN["an"], n, p.akzent, p.akzent, p.akzent_text)
     _kaestchen_zeichnen(_HAKEN["an_hover"], n, hover, hover, p.akzent_text)
-    grau = _mischen(p.text2, p.bg, .5)
+    grau = mischen(p.text2, p.bg, .5)
     _kaestchen_zeichnen(_HAKEN["aus_grau"], n, grau, p.bg, None)
     _kaestchen_zeichnen(_HAKEN["an_grau"], n, grau, grau, p.bg)
     _kreis_zeichnen(_HAKEN["r_aus"], n, rand, p.feld, None)
@@ -223,14 +225,14 @@ def anwenden(root, p):
            bordercolor=[("focus", p.akzent), ("active", p.akzent)])
     st.configure("Gross.TButton", font=("Segoe UI", 12, "bold"), padding=(18, 8), background=p.akzent,
                  foreground=p.akzent_text, lightcolor=p.akzent, darkcolor=p.akzent, bordercolor=p.akzent)
-    st.map("Gross.TButton", background=[("active", _mischen(p.akzent, p.karte, .15))])
+    st.map("Gross.TButton", background=[("active", mischen(p.akzent, p.karte, .15))])
     st.configure("TCheckbutton", background=p.bg, foreground=p.text, indicatorbackground=p.feld,
                  indicatorforeground=p.akzent, indicatorcolor=p.feld)
     st.map("TCheckbutton", indicatorcolor=[("selected", p.akzent)], background=[("active", p.bg)])
     try:
         _haekchen(root, st, p)
     except Exception:                                # im Zweifel bleibt die normale Darstellung
-        pass
+        log.warning("Eigene Haekchen nicht gezeichnet, Standarddarstellung", exc_info=True)
     st.configure("TRadiobutton", background=p.bg, foreground=p.text, indicatorcolor=p.feld)
     st.map("TRadiobutton", indicatorcolor=[("selected", p.akzent)], background=[("active", p.bg)])
     st.configure("TEntry", fieldbackground=p.feld, foreground=p.text, bordercolor=p.linie,

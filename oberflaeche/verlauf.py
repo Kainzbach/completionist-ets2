@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Verlauf und Rückgängig (Sicherungen zurückholen)."""
-import logging, datetime, json, os, threading, time
+import logging, datetime, os, threading, time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from oberflaeche.helfer import Rollrahmen, zeit_text
+from oberflaeche.helfer import Rollrahmen, mitwachsen, zeit_text
+from system.pfade import json_schreiben
 from texte import texte as tx
 from texte.texte import tr
 
@@ -23,9 +24,7 @@ class VerlaufTeil:
                                 "erstes_mal": ev.get("erstes_mal")})
         del self.verlauf[100:]
         try:
-            with open(self.verlauf_pfad + ".neu", "w", encoding="utf-8") as fh:
-                json.dump(self.verlauf, fh, ensure_ascii=False)
-            os.replace(self.verlauf_pfad + ".neu", self.verlauf_pfad)
+            json_schreiben(self.verlauf_pfad, self.verlauf, ensure_ascii=False)
         except OSError:
             log.exception("Verlauf speichern")
 
@@ -60,8 +59,7 @@ class VerlaufTeil:
         for v in eintraege[:50]:
             z = ttk.Frame(rr.innen)
             z.pack(fill="x", pady=1)
-            ttk.Label(z, text=self.verlauf_text(v), wraplength=760, justify="left").pack(side="left", fill="x",
-                                                                                     expand=True)
+            mitwachsen(ttk.Label(z, text=self.verlauf_text(v)), side="left", expand=True)
             if v.get("sicherung") and os.path.isfile(v["sicherung"]):
                 ttk.Button(z, text=tr("rueckgaengig"),
                            command=lambda v=v: self.rueckgaengig(v["platz"], v["sicherung"])).pack(side="right")
@@ -142,7 +140,9 @@ class VerlaufTeil:
             def arbeit():                    # im Hintergrund, damit das Fenster nicht einfriert
                 try:
                     with self.sperre:
-                        self.waechter.zurueckholen(platz, pfad)
+                        ok = self.waechter.zurueckholen(platz, pfad)
+                    if not ok:
+                        raise RuntimeError(tr("u_platz_weg", name))
                     self.q.put({"typ": "ui", "f": fertig})
                 except Exception as fehler:
                     log.exception("Zurueckholen")

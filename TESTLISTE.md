@@ -5,37 +5,53 @@ Hake ab, was klappt. Bei Problemen: Uhrzeit notieren und am Ende **Melden** benu
 **Sicherheit vorher:** nur ein Testprofil oder eine Kopie benutzen · Steam Cloud für das Profil aus ·
 Spielordner (Steam, 227300) wird nie angefasst.
 
-## 0.2.0 – zuerst prüfen
-- [ ] ZIP entpacken (z. B. auf den Desktop), `Completionist.exe` starten: läuft, erkennt die bisherigen Einstellungen
-- [ ] ZIP-Fassung: einmal im Spiel speichern → wird aufgedeckt wie gewohnt
-- [ ] ZIP-Fassung: Autostart ein- und wieder ausschalten (Verknüpfung in `shell:startup` zeigt auf den ZIP-Ordner)
-- [ ] Einstellungen → Programm: Haken „Ton bei neuen Städten und kompletten Ländern“; kein Abschnitt „Benachrichtigungen“ mehr
-- [ ] Ton an: neue Stadt → Ton, keine Windows-Meldung · Ton aus: kein Ton
-- [ ] Einrichtung neu starten → „Abbrechen“ → Hauptfenster, oben „Completionist läuft“
-- [ ] Akzentfarben: kein „Standard“ mehr (wird zu Blau), Lime, Indigo, Grau, Liste ohne Scrollen
-- [ ] Farben der Kategorien: zehn Einträge inkl. „Gesamt“; „Standardfarben“ setzt auf die neuen Farben
-- [ ] Mod-Hinweis/Protokoll: Mod-Namen mit „—“ statt „\xe2\x80\x94“
-- [ ] Wegwerf-Profil mit Steam Cloud anlegen → Einstellungen → Assistent erneut → Schritt Profile nennt es
-- [ ] Im Spiel bei diesem Profil die Cloud abschalten → „Erneut suchen“ → Profil steht in der normalen Liste, Hinweis weg
-- [ ] Flaggen: echte Größe, Name dahinter, rechts weich; keine zwei gleich (hell und dunkel)
-- [ ] Nach dem Update liest Completionist die Karte einmal neu ein (Fortschritt sichtbar), danach läuft es normal
-- [ ] Grenzsaum: Testprofil mit kompletten Ländern einmal speichern → Spielstatistik zeigt 100 % (Deutschland, Dänemark, Schweden, Norwegen, Kroatien, Großbritannien); Nachbarn höchstens ein kleiner Rest
-- [ ] Rückgängig: älteste Sicherung (unterste Zeile) zurückholen → keine Fehlermeldung; im Spiel ohne Speichern ins Hauptmenü, laden → alter Stand
-- [ ] Rückgängig-Fenster: Text nennt Hauptmenü ohne Speichern; Spalte „Stand (nach den Regeln von damals)“
-- [ ] Bedingung umschalten → Protokoll zeigt „Regeln geaendert: …“
-- [ ] Beim Einlesen oben rot „Karte wird eingelesen (x %) – Aufdecken wartet“, danach grün „läuft“
-- [ ] Spielstand-Auswahl: „Profil · Name“, sortiert nach Profil, „Completionist 2“ vor „Completionist 10“
-- [ ] Einrichtung neu starten: „Abbrechen“ nur auf Seite 1; ab Seite 2 nicht mehr
-- [ ] Einstellung ändern → oben rechts kurz „✓ Gespeichert“; Schritt Profile: „Erneut suchen“ → „Gesucht um …: n Profil(e)“
-- [ ] Während des Einlesens: Infobereich → Beenden → Hinweis „bitte warten“, Programm läuft weiter
-- [ ] „?“ zeigt Version und „Projektseite auf GitHub“ öffnet die Repo-Seite
-- [ ] „?“ → „♥ Completionist unterstützen“ öffnet ko-fi.com/kainzbach
-- [ ] Oben „♥ Unterstützen“ neben „Melden“ öffnet ko-fi.com/kainzbach
-- [ ] Einstellungen: Häkchen „Unterstützen-Knopf“ aus → Knopf sofort weg, nach Neustart weiter weg; an → wieder da (links von „Melden“)
-- [ ] Testbuild: „?“ zeigt „0.2.0 (Test xxxxxxx)“; Release-Build nur „0.2.0“
-- [ ] Namensanfang ändern → Fenster mit Erklärung und Trefferliste; „A“ oder „Auto“ → Warnung, Abbrechen ist vorausgewählt; Abbrechen → alter Name steht wieder im Feld
-- [ ] Während des Einlesens: nur Übersicht wählbar, Fenster bleibt flüssig; danach alle Reiter wieder frei
-- [ ] Alle Länder: Testprofil, alle Bedingungen aus, je Durchgang Länder ohne gemeinsame Grenze (1: Island, Deutschland, Italien, Ungarn, Portugal, Schweden, Estland, Bosnien, Griechenland · 2: Frankreich, Polen, Norwegen, Lettland, Serbien, Slowenien, Niederlande, Türkei, Albanien · 3: Spanien, Österreich, Belgien, Finnland, Litauen, Kroatien, Bulgarien, Kosovo · 4: Schweiz, Luxemburg, Tschechien, Russland, Rumänien, Montenegro, Nordmazedonien · 5: Slowakei, Großbritannien, Dänemark) → jedes Land der Runde 100 %
+## 0.3.0 – zuerst prüfen
+- [ ] **Update von 0.2.1:** in 0.2.1 „Jetzt aktualisieren“ → 0.3.0 startet von selbst, Einstellungen da, „Was ist neu“ zeigt 0.3.0
+- [ ] **Update-Weg von 0.3.0 aus (wichtig, Startweg geändert):** Prüf-Build (siehe H) mit höherer
+      Version → „Jetzt aktualisieren“ → Completionist schließt sich, nach ca. 3 s läuft das Setup, Completionist
+      startet neu; `updates\setup-log.txt` endet mit „Installation process succeeded“; kein schwarzes Fenster
+- [ ] Einmal mit einem Windows-Benutzernamen oder Ordner mit `&` oder `%` (z. B. ZIP-Fassung in `C:\Test & 100%`)
+      „Alles löschen → Daten und Programm“ bzw. Update ausprobieren → startet trotzdem
+- [ ] Melden: Häkchen „Spielstand mitschicken“ ist bei jeder Art **aus**; Hinweistext nennt Profil- und Firmennamen
+- [ ] Melden → Häkchen an → „Auf GitHub melden“ → Warnung „öffentlich“; „Nein“ → nichts passiert, Dialog bleibt
+- [ ] Melden mit sehr langem Text (mehr als eine Bildschirmseite) per E-Mail → Mail enthält „(Bitte den Text aus
+      Completionist hier einfügen.)“, Text kommt über „Kopieren“
+- [ ] Melden mit weniger als 15 Zeichen → Hinweis „mind. 15 Zeichen“ neben den Knöpfen
+- [ ] Einstellungen → Programm: Text der Update-Suche nennt „einmal am Tag“
+- [ ] Einstellungen → Spiel: Namensanfang ändern geht nur mit „Übernehmen“ oder Enter; Reiterwechsel fragt nichts
+- [ ] Länder-Tabelle und Einstellungs-Abschnitte per Tab und Enter bedienbar; Sortieren/Aufklappen zeigt kein „✓ Gespeichert“
+- [ ] Englische Oberfläche auf deutschem Windows: Datum im Verlauf „Dec 2, 14:32“, nicht „Dez“
+- [ ] Neue Datei `THIRD-PARTY-NOTICES.txt` im Programmordner (Setup und ZIP)
+- [ ] Länder-Tabelle: 36 Länder, kein Irland
+- [ ] Assistent Schritt 2: Link zum Windows-Hinweis öffnet die FAQ in der richtigen Sprache
+- [ ] Assistent Schritt 8: „Spielstand wird gelesen …“ erscheint kurz, das Fenster bleibt dabei bedienbar
+
+- [ ] Mindestversion (mit dem Prüf-Build nach dem Veröffentlichen): Prüf-Build als 0.2.9, im öffentlichen Release
+      steht `<!-- mindestversion: 0.3.0 -->` → roter Balken, Speichern im Spiel ändert nichts („Nicht aufgedeckt:
+      Diese Version ist zu alt“), Rückgängig geht; nach dem Update ist der Balken weg
+
+## Fehlerfälle (jede Version)
+Diese Fälle sind selten, kosten aber Daten, wenn sie schiefgehen. Nur mit Test-Spielständen!
+- [ ] **Gesperrter Spielstand:** im Spiel speichern, sofort danach `game.sii` im Editor öffnen und eine Weile offen
+      lassen (oder schreibschützen: Rechtsklick → Eigenschaften → Schreibgeschützt), nochmal speichern →
+      einmal „Spielstand konnte nicht geschrieben werden“; Ordner `sicherungen\…` hat **keine** neuen Kopien
+      dazubekommen; Schreibschutz weg, speichern → wird normal aufgedeckt
+- [ ] **Zweimal schnell speichern:** speichern, sofort nochmal speichern → kein Fehler, der zweite Stand ist danach
+      im Spiel geladen (z. B. Geld nach einem Auftrag stimmt)
+- [ ] **Kaputte Einstellungen:** Programm beenden, `einstellungen.json` mit dem Editor öffnen, Inhalt durch `[]`
+      ersetzen → Programm startet trotzdem (mit Standardwerten); danach Einstellungen neu setzen
+- [ ] **ATS-Ordner:** im Assistenten Schritt 3 den Ordner von American Truck Simulator wählen (falls vorhanden) →
+      Meldung „sieht nach American Truck Simulator aus“
+- [ ] **Bericht über GitHub:** ZIP ohne Häkchen erstellen und öffnen → kein Ordner `spielstand`
+- [ ] **Speicherplatz gelöscht:** Rückgängig für einen Spielstand anbieten lassen, den Speicherplatz im Spiel löschen,
+      dann „Rückgängig“ → Meldung „existiert nicht mehr“, keine Erfolgsmeldung
+- [ ] **Neue Version startet, während die alte einliest:** Karte neu einlesen lassen und währenddessen die
+      `Completionist.exe` einer neueren Version starten → die alte bleibt offen und kommt nach vorn
+- [ ] **Keine Dauerhinweise:** mit aktiver Mod (z. B. Country Name Map) zweimal speichern → Hinweis nur beim ersten
+      Mal; „Neue DLC-Datei“ erscheint bei vorhandenen DLCs (Bus, Lackierungen, …) nie
+- [ ] **Neuer DLC:** (nur wenn ein neuer DLC gekauft wird) → einmal Hinweis „Neue DLC-Datei seit dem Einlesen“
+- [ ] **Firmen aufdecken (offen):** in einem Test-Spielstand den Frachtmarkt einer Stadt vor und nach dem Aufdecken
+      vergleichen → gleiche Aufträge? Ergebnis notieren: ________
 
 ## A. Installation, erster Start und Assistent
 - [ ] Virenscanner (z. B. Defender) lässt das Installationsprogramm in Ruhe – falls nicht: Name des Funds notieren
@@ -62,8 +78,7 @@ Spielordner (Steam, 227300) wird nie angefasst.
 - [ ] „Spielen“ startet ETS2; grüner Punkt
 - [ ] Erstes Speichern als „Completionist“ → Karte „Erstes Mal …“, Sicherung angelegt
 - [ ] Spielstand im Spiel neu laden → besuchte Städte aufgedeckt, versteckte Straßen grau
-- [ ] Neue Stadt besuchen, speichern → „Neue Stadt“ + „Stadt aufgedeckt“, Ton, Benachrichtigung mit „Spielstand neu laden“
-- [ ] Klick auf die Benachrichtigung holt das Fenster nach vorn
+- [ ] Neue Stadt besuchen, speichern → „Neue Stadt“ + „Stadt aufgedeckt“, Ton (keine Windows-Meldung)
 - [ ] Trophäe fotografieren, speichern → „Trophäe: <lesbarer Name>“; mehrere → „Trophäen:“
 - [ ] Aussichtspunkt ansehen, speichern → „Video: …“ (Name oder „Aussichtspunkt bei …“)
 - [ ] Händler/Agentur entdecken, speichern → „Fragezeichen: Händler in …“
@@ -106,12 +121,15 @@ Spielordner (Steam, 227300) wird nie angefasst.
 - [ ] DLC-Liste alphabetisch mit ✓, fehlende grau
 - [ ] Zweiter Spielstand „Completionist B“ → Auswahl oben erscheint, beide getrennt
 - [ ] Namens-Präfix ändern wird erkannt
+- [ ] Grenzsaum: Testprofil mit kompletten Ländern einmal speichern → Spielstatistik zeigt 100 %; Nachbarn höchstens ein kleiner Rest
+- [ ] Alle Länder (große Runde, nicht jede Version): Testprofil, alle Bedingungen aus, je Durchgang Länder ohne gemeinsame Grenze (1: Island, Deutschland, Italien, Ungarn, Portugal, Schweden, Estland, Bosnien, Griechenland · 2: Frankreich, Polen, Norwegen, Lettland, Serbien, Slowenien, Niederlande, Türkei, Albanien · 3: Spanien, Österreich, Belgien, Finnland, Litauen, Kroatien, Bulgarien, Kosovo · 4: Schweiz, Luxemburg, Tschechien, Russland, Rumänien, Montenegro, Nordmazedonien · 5: Slowakei, Großbritannien, Dänemark) → jedes Land der Runde 100 %
 
 ## F. Rückgängig und Sicherungen
 - [ ] Rückgängig: Tabelle mit Datum, Stand, „danach“; neueste markiert
 - [ ] Rückgängig → Stand zurück, Fenster bleibt dabei bedienbar, Pause-Frage erscheint
 - [ ] Nach Rückgängig im Spiel neu laden → Karte wie vorher
-- [ ] Nach 11 Speichervorgängen mit Aufdecken liegen nur 10 Sicherungen im Ordner
+- [ ] Nach 21 Speichervorgängen mit Aufdecken liegen 21 Sicherungen im Ordner: die letzten 20 und die allererste
+- [ ] Die allererste Sicherung (unterste Zeile, Stand vor Completionist) bleibt auch nach vielen Speichervorgängen
 
 ## G. Programm
 - [ ] Fenster schließen → läuft im Infobereich weiter; Hinweis einmalig
@@ -119,18 +137,25 @@ Spielordner (Steam, 227300) wird nie angefasst.
 - [ ] Programm geschlossen, im Spiel gespeichert, Programm öffnen → wird nachgeholt
 - [ ] Neustart von Windows mit Autostart → Programm läuft (nur Symbol)
 - [ ] Protokoll: Tag wählen, „Ordner öffnen“
+- [ ] Testbuild: „?“ zeigt „0.3.0 (Test xxxxxxx)“; Release-Build nur „0.3.0“
+- [ ] Oben „♥ Unterstützen“ öffnet Ko-fi; in den Einstellungen ausblendbar; im „?“ immer da
 - [ ] Melden: Art wählen (Fehler/Wunsch/Hilfe/Sonstiges), Leitfrage passt; Senden-Knöpfe erst aktiv mit Text
-- [ ] Melden per E-Mail: ZIP „Completionist_F…-XXXXXX.zip“ im Ordner markiert, Mail an completionist@kainzbach.com mit Betreff „Completionist – F…; v0.2.0“, „Fast fertig“-Fenster mit Kopieren-Knöpfen
-- [ ] Bericht-ZIP: Namen unkenntlich, diagnose_karte.txt dabei; Spielstand nur, wenn Haken gesetzt
+- [ ] Melden per E-Mail: ZIP „Completionist_F…-XXXXXX.zip“ im Ordner markiert, Mail an completionist@kainzbach.com mit Betreff „Completionist – F…; v0.3.0“, „Fast fertig“-Fenster mit Kopieren-Knöpfen
+- [ ] Bericht-ZIP: Windows-Benutzer- und Profilnamen unkenntlich (aber Wörter wie „Maximum“ bleiben ganz), diagnose_karte.txt dabei; Spielstand nur, wenn Haken gesetzt
 - [ ] Melden auf GitHub: Seite mit vorausgefülltem Titel und Text
 - [ ] Alles löschen: Warnung 1 (ETS2 bleibt unberührt) → Warnung 2 → Rückmeldung (Problem melden/Überspringen) → Auswahl → Abschied; Abbrechen an jeder Stelle lässt alles, wie es ist
 - [ ] „Daten und Programm löschen“ startet die Windows-Deinstallation; ZIP-Fassung: Ordner öffnet sich
 - [ ] Spiel-Update/DLC (falls möglich) → Karte wird automatisch neu eingelesen
 - [ ] Alles löschen → Ordner und Autostart weg, Spielstände unverändert
 - [ ] Deinstallieren über Windows-Einstellungen → Apps: Frage nach den Daten erscheint, Autostart weg
+- [ ] „Alles löschen → Daten und Programm“: Deinstallation läuft ohne zweite Frage nach den Daten
 
-## H. Updates (ab der zweiten Version)
-Ohne neuere öffentliche Version testbar mit dem Prüf-Build (gibt sich als 0.1.9 aus, nie veröffentlichen).
+## H. Updates
+**Prüf-Build anlegen** (ohne neuere öffentliche Version): Im privaten Repo einen Zweig anlegen, darin in
+`system/version.py` eine **niedrigere** Version eintragen (z. B. 0.2.9), pushen und das Setup aus dem GitHub-Ablauf
+installieren. Dann im privaten Repo ein Test-Release mit der echten, höheren Version anlegen (oder das öffentliche
+Release nutzen). Der Prüf-Build findet es als Update. Prüf-Build und Test-Release danach löschen, nie veröffentlichen.
+- [ ] Ein Release, das als „Pre-release“ markiert ist, wird **nicht** als Update angeboten
 - [ ] Neue Version: Balken oben und einmal das Fenster „Jetzt aktualisieren / Später“ (nicht beim Einlesen,
       nicht solange nur das Tray-Symbol da ist)
 - [ ] „Später“ → Fenster kommt bei den nächsten Starts nicht wieder (erst nach 7 Tagen), Balken bleibt

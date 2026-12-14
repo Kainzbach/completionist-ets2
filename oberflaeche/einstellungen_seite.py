@@ -69,10 +69,14 @@ class EinstellungenTeil:
                 self.e.setdefault("einst_offen", []).remove(key)
             else:
                 self.e.setdefault("einst_offen", []).append(key)
-            self.speichern()
+            self.speichern(still=True)
             zeigen()
         for w in (kopf, pfeil, titel):
             w.bind("<Button-1>", umschalten)
+        titel.configure(takefocus=1, highlightthickness=1, highlightbackground=self.p.karte,
+                        highlightcolor=self.p.akzent)
+        for taste in ("<Return>", "<space>"):                  # auch per Tastatur (Tab, dann Enter)
+            titel.bind(taste, umschalten)
         inhalt.after_idle(zeigen)
         return inhalt
 
@@ -93,7 +97,7 @@ class EinstellungenTeil:
                 try:
                     self.tray.update_menu()
                 except Exception:
-                    pass
+                    log.info("Tray-Menue nicht aktualisiert", exc_info=True)
             self.neu_zeichnen()
         spr.bind("<<ComboboxSelected>>", sprache)
 
@@ -144,8 +148,10 @@ class EinstellungenTeil:
         """2. Spiel und Spielstände: Namensanfang, Spielordner, Kartenübersicht und DLCs."""
         ttk.Label(g, text=tr("e_praefix")).pack(**pad)
         pv = tk.StringVar(value=self.e.get("praefix", STANDARD_PRAEFIX))
-        pe = ttk.Entry(g, textvariable=pv, width=30)
-        pe.pack(**pad)
+        zeile = ttk.Frame(g)
+        zeile.pack(**pad)
+        pe = ttk.Entry(zeile, textvariable=pv, width=30)
+        pe.pack(side="left")
         ttk.Label(g, text=tr("e_praefix_i"), style="Klein.TLabel").pack(**pad)
 
         def praefix(*_):
@@ -166,7 +172,9 @@ class EinstellungenTeil:
                     pv.set(alt)
             finally:
                 pe._fragt = False
-        pe.bind("<FocusOut>", praefix)
+        # bewusst nur per Knopf oder Enter (nicht beim Verlassen des Feldes: sonst kaeme die Rueckfrage schon,
+        # wenn man nur den Reiter wechselt)
+        ttk.Button(zeile, text=tr("uebernehmen"), command=praefix).pack(side="left", padx=6)
         pe.bind("<Return>", praefix)
         ttk.Separator(g).pack(fill="x", pady=8)
         mitwachsen(ttk.Label(g, text=tr("e_spielordner", self.e.get("spielordner") or "?")), padx=4)
@@ -261,7 +269,7 @@ class EinstellungenTeil:
         """4. Autostart, Updates, Ton, Unterstützen-Knopf, Version."""
         for k in ("autostart", "updates", "ton", "unterstuetzen"):
             v = tk.BooleanVar(value=autostart_aktiv() if (k == "autostart" and os.name == "nt")
-                              else self.e.get(k, k != "autostart"))
+                              else bool(self.e.get(k)))
 
             def an(k=k, v=v):
                 self.e[k] = v.get()

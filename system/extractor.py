@@ -6,8 +6,8 @@ import logging, hashlib, io, json, os, shutil, subprocess, sys, time, zipfile
 
 from kern.kartenindex import baue_index, speichere_index
 from system.netz import _hole
-from system.pfade import daten_ordner, index_pfad, unterordner
-from system.spielsuche import fingerabdruck, karten_archive, pruefe_spielordner
+from system.pfade import KEIN_FENSTER, daten_ordner, index_pfad, sha256_datei, unterordner
+from system.spielsuche import dlc_dateien, fingerabdruck, karten_archive, pruefe_spielordner
 
 log = logging.getLogger("completionist")
 
@@ -44,9 +44,16 @@ def werkzeug_ordner():
 
 
 def finde_extractor(einst=None):
-    eigen = (einst or {}).get("extractor_eigen")
+    """Selbst gewaehltes Werkzeug nur, solange es noch genau die Datei ist, die gewaehlt wurde (Pruefsumme)."""
+    einst = einst or {}
+    eigen = einst.get("extractor_eigen")
     if eigen and os.path.isfile(eigen):
-        return eigen
+        try:
+            if sha256_datei(eigen) == einst.get("extractor_eigen_sha256"):
+                return eigen
+        except OSError:
+            pass
+        log.warning("Selbst gewaehlter Extractor wurde veraendert oder ist nicht lesbar, wird nicht benutzt: %s", eigen)
     for n in ("extractor.exe", "extractor"):
         p = os.path.join(werkzeug_ordner(), n)
         if os.path.isfile(p):
@@ -79,13 +86,15 @@ def lade_extractor(fortschritt=None, version=None, sha256=None):
         with open(os.path.join(ziel, "extractor.exe"), "wb") as fh:
             fh.write(daten)
     else:
+        geschrieben = set()
         with zipfile.ZipFile(io.BytesIO(daten)) as z:
             for n in z.namelist():
-                b = os.path.basename(n)
-                if not b or n.endswith("/"):
-                    continue
+                b = os.path.basename(n)                # nur der Dateiname: nichts landet ausserhalb von ziel
+                if not b or n.endswith("/") or b.lower() in geschrieben:
+                    continue                           # gleichnamige Datei aus einem Unterordner nie drueber
                 if b.lower() == "extractor.exe" or b.lower().startswith(("license", "readme")) \
                         or b.lower().endswith((".dll", ".json")):
+                    geschrieben.add(b.lower())
                     with open(os.path.join(ziel, b), "wb") as fh:
                         fh.write(z.read(n))
     with open(os.path.join(ziel, "QUELLE.txt"), "w", encoding="utf-8") as fh:
@@ -101,13 +110,11 @@ def lade_extractor(fortschritt=None, version=None, sha256=None):
 
 
 def _starte(exe, args, timeout=3600):
-    kw = {}
-    if os.name == "nt":
-        kw["creationflags"] = 0x08000000           # kein schwarzes Fenster
     befehl = [exe] + args
     if exe.lower().endswith(".py"):
         befehl = [sys.executable] + befehl
-    return subprocess.run(befehl, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, **kw)
+    return subprocess.run(befehl, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
+                          creationflags=KEIN_FENSTER)
 
 
 def extractor_kann_filter(exe):
@@ -119,12 +126,19 @@ def extractor_kann_filter(exe):
 
 
 def entpacke(exe, archiv, ziel, teile, extra=()):
+    """Entpackt die Teile; liefert True, wenn der Extractor ohne Fehlercode durchlief."""
     r = _starte(exe, [archiv, "--partial=" + ",".join(teile), "--dest=" + ziel] + list(extra))
-    if r.returncode != 0:                          # einzeln versuchen, falls die Komma-Liste nicht klappt
-        log.warning("Extractor (%s) meldete Code %s: %s", os.path.basename(archiv), r.returncode,
-                    r.stdout[-400:].decode("utf-8", "replace"))
-        for tl in teile:
-            _starte(exe, [archiv, "--partial=" + tl, "--dest=" + ziel] + list(extra))
+    if r.returncode == 0:
+        return True
+    log.warning("Extractor (%s) meldete Code %s: %s", os.path.basename(archiv), r.returncode,
+                r.stdout[-400:].decode("utf-8", "replace"))
+    ok = True
+    for tl in teile:                               # einzeln versuchen, falls die Komma-Liste nicht klappt
+        r = _starte(exe, [archiv, "--partial=" + tl, "--dest=" + ziel] + list(extra))
+        if r.returncode != 0:
+            ok = False
+            log.warning("Extractor (%s, %s) meldete Code %s", os.path.basename(archiv), tl, r.returncode)
+    return ok
 
 
 def nur_base_behalten(ordner):
@@ -166,8 +180,8 @@ def einrichten(spielordner, fortschritt, exe, abbrechen=lambda: False):
         raise RuntimeError("Extractor fehlt.")
     archive = karten_archive(spielordner)
     temp = os.path.join(daten_ordner(), "temp")
-    shutil.rmtree(temp, ignore_errors=True)
-    os.makedirs(temp)
+    shutil.rmtree(temp, ignore_errors=True)        # Reste eines abgebrochenen Laufs
+    os.makedirs(temp, exist_ok=True)               # (blieb etwas gesperrt stehen, wird es ueberschrieben)
     spitze = 0
     try:
         filtern = extractor_kann_filter(exe)
@@ -188,6 +202,11 @@ def einrichten(spielordner, fortschritt, exe, abbrechen=lambda: False):
                 entpacke(exe, pfad, ziel, KARTE_TEIL + DEF_TEILE + LOKAL_TEILE)
             spitze = max(spitze, ordner_groesse(temp))
             nur_base_behalten(ziel)
+            if (name == "base_map.scs" or _dlc) and not _hat_base(ziel):
+                if name == "base_map.scs":
+                    raise RuntimeError("Die Karte konnte nicht entpackt werden (%s). Ist der Extractor aktuell?"
+                                       % name)
+                log.warning("Aus %s wurden keine Kartendateien entpackt; die Strassen dieses DLCs fehlen", name)
         ordner = [os.path.join(temp, d) for d in sorted(os.listdir(temp)) if os.path.isdir(os.path.join(temp, d))]
         if not any("europe" in dirs for o in ordner for _, dirs, _ in os.walk(o)):
             raise RuntimeError("Nach dem Entpacken wurde keine Karte gefunden. Ist der Extractor aktuell?")
@@ -199,6 +218,7 @@ def einrichten(spielordner, fortschritt, exe, abbrechen=lambda: False):
             fortschritt(0.45 + 0.55 * anteil, ("index", info))
         diagnose = []
         index = baue_index(temp, ordner, fortschritt=fs, quellen=fingerabdruck(spielordner), diagnose=diagnose)
+        index["dlc_dateien"] = dlc_dateien(spielordner)   # fuer den Hinweis auf spaeter neu installierte DLCs
         try:
             dpfad = os.path.join(daten_ordner(), "diagnose_karte.txt")
             with open(dpfad, "w", encoding="utf-8") as fh:

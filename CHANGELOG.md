@@ -1,5 +1,74 @@
 # Änderungen / Changelog
 
+## 0.3.0 – Early Access (2026-12)
+
+**Robustheit und Datenschutz.** Nach einer gründlichen Prüfung des Codes (auch durch Dritte) wurden alle gefundenen
+Fehler behoben, die Daten kosten oder preisgeben konnten. Getestet mit ETS2 1.62.
+
+Datenschutz
+- **Melden:** Der Spielstand ist nie mehr vorausgewählt. Wer ihn auf GitHub mitschicken will, wird vorher gewarnt,
+  dass Meldungen dort öffentlich sind. Der Hinweistext nennt jetzt ehrlich, was im Spielstand steht.
+- Profilnamen werden im Bericht nur als ganzes Wort ersetzt („Max“ macht „Maximum“ nicht mehr kaputt), Pfade auch
+  in anderer Schreibweise. Lange Beschreibungen kommen nicht mehr abgeschnitten im Mail-Link an.
+
+Spielstände und Sicherungen
+- **Gesperrter Spielstand** (z. B. Virenscanner): Früher legte Completionist alle paar Sekunden eine neue Sicherung an,
+  bis alle älteren verdrängt waren. Jetzt einmal eine Meldung, keine zusätzliche Kopie, neuer Versuch beim nächsten
+  Speichern.
+- **Speichern während der Bearbeitung:** Speichert das Spiel in genau diesem Moment neu, schreibt Completionist nicht
+  mehr darüber, sondern bearbeitet den neueren Stand.
+- Die allererste Sicherung (Stand vor Completionist) bleibt dauerhaft. Gleiche Stände werden nicht doppelt gesichert.
+- Dateien werden auf die Platte gezwungen, bevor sie ersetzt werden (Stromausfall). Reste wie `game.sii.neu` werden
+  aufgeräumt.
+- Eine geschweifte Klammer in einem Namen machte den Spielstand für Completionist „unvollständig“; er wurde still
+  übersprungen. Behoben; unvollständige Stände werden jetzt gemeldet.
+- „Rückgängig“ meldet keinen Erfolg mehr, wenn der Speicherplatz nicht mehr existiert.
+
+Sicherheit
+- Update-Start: Pfade stehen nicht mehr in der `cmd`-Befehlszeile; `%` oder `&` im Windows-Benutzernamen machten
+  ihn kaputt. Unter Windows im Bau mit einem solchen Ordner geprüft.
+- Downloads nur noch von GitHub-Adressen, mit Größengrenze. Vorabversionen (Pre-releases, z. B. Prüf-Builds) werden
+  nie als Update angeboten; Versionen mit Zusatz werden richtig verglichen (0.3.0-rc1 ist älter als 0.3.0).
+- Ein zweiter Programmstart kann das laufende Programm nur mit einem Ausweis aus dem eigenen Datenordner beenden;
+  eine hängende Verbindung blockiert nichts mehr. Liest die laufende Version gerade die Karte ein, bleibt sie offen.
+- Kartenübersicht wird mit einem eingeschränkten Lader gelesen (keine Codeausführung über eine untergeschobene Datei).
+- Selbst gewählter Extractor wird nur benutzt, solange er unverändert ist (Prüfsumme). Entpackte Spielstände haben
+  eine Größengrenze.
+- Bau: Actions auf feste Commits, Pakete mit Prüfsummen (`requirements-lock.txt`), Schreibrechte nur im
+  Release-Schritt, Build-Bescheinigung vor dem Release und Pflicht, Lizenzhinweise (`THIRD-PARTY-NOTICES.txt`).
+
+Weitere Fehler
+- Ordner von American Truck Simulator wurde als ETS2 akzeptiert.
+- Fenster fror ein, wenn man Bedingungen umschaltete, während Completionist wartete; Dateizugriffe in Schritt 8 des
+  Assistenten laufen jetzt im Hintergrund.
+- Kaputte oder von Hand geänderte Einstellungen verhindern den Start nicht mehr.
+- Einlesen: Fehler des Extractors werden geprüft, ein übrig gebliebener Temp-Ordner bricht nichts mehr ab, kein
+  unnötiges Bremsen mehr beim Fortschritt.
+- Neue DLC-Dateien seit dem Einlesen der Karte, die Completionist nicht kennt (z. B. ein neuer Karten-DLC), werden
+  einmal als Hinweis gemeldet. Hinweise zu Mods kommen nur noch einmal pro Spielstand statt bei jedem Speichern
+  (bekannte Kartenmods wie ProMods weiterhin jedes Mal). Irland ist aus der Länderliste, bis es das DLC gibt.
+- Update-Suche auch einmal am Tag, nicht nur beim Start.
+- **Mindestversion:** Steht im Release-Text eine Mindestversion, verändern ältere Versionen (ab 0.3.0) keine
+  Spielstände mehr und zeigen einen roten Balken mit Update-Knopf. Ansehen, Rückgängig und Sicherungen gehen weiter,
+  ohne Internet wird nichts gesperrt.
+- Protokoll fasst gleiche Meldungen zusammen und wächst nicht mehr unbegrenzt.
+- Oberfläche: Namensanfang mit „Übernehmen“, Tabelle und Abschnitte per Tastatur, englisches Datum unabhängig von der
+  Windows-Sprache, Hinweis bei zu kurzer Meldung, Texte passen sich der Fensterbreite an.
+
+Doku
+- README aufgeteilt: Startseite auf Englisch (`README.md`) und Deutsch (`README.de.md`), Anleitung und FAQ unter
+  `docs/`, neue FAQ zu Virenscanner-Fehlalarmen, `SECURITY.md`. Virenscanner-Ausnahme nur noch für die Programmdatei.
+
+*English:* Robustness and privacy release after a thorough code review. Reports no longer include the save by
+default, and GitHub (public) asks first. A locked save no longer floods and pushes out the backups; a save written by
+the game during processing is no longer overwritten; the very first backup is kept for good. Safer update start
+(paths no longer in the `cmd` line), GitHub-only downloads with size limits, pre-releases never offered as updates,
+protected single-instance port, restricted map-index loader, pinned and hash-checked build with mandatory
+attestation and third-party notices. Many smaller fixes (ATS folder, freezes, broken settings, extractor errors,
+unknown DLC hint, daily update check, log size, keyboard access). New: a minimum version in the release text makes
+older versions (from 0.3.0 on) stop changing saves until updated. README split into English/German start pages with
+guide and FAQ under `docs/`.
+
 ## 0.2.1 – Early Access (2026-12)
 
 **Updates funktionieren wieder.** Wer 0.1.0 oder 0.2.0 hat, installiert 0.2.1 bitte einmal von Hand; danach kommen

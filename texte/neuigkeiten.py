@@ -2,14 +2,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Was ist neu: Punkte je Version, für Spieler geschrieben (das technische Protokoll steht in CHANGELOG.md)."""
+from system.version import version_tupel
 from texte import texte as tx
 
 # Fuer Spieler geschrieben (nicht technisch), neueste Version zuerst. Das technische Protokoll steht in CHANGELOG.md.
 NEUIGKEITEN = [
+    ("0.3.0", [
+        ("Deine Daten sind besser geschützt: Beim Melden ist der Spielstand nie mehr vorausgewählt, und auf GitHub "
+         "(öffentlich) fragt Completionist vorher nach.",
+         "Your data is better protected: the save is never pre-selected when reporting, and on GitHub (public) "
+         "Completionist asks first."),
+        ("Sicherungen sind sicherer: Ist ein Spielstand kurz gesperrt (z. B. durch den Virenscanner), werden keine "
+         "älteren Sicherungen mehr verdrängt. Die allererste Sicherung bleibt immer erhalten.",
+         "Backups are safer: if a save is briefly locked (e.g. by the antivirus), older backups are no longer "
+         "pushed out. The very first backup is always kept."),
+        ("Speicherst du zweimal schnell hintereinander, geht der neuere Stand nicht mehr verloren.",
+         "If you save twice in quick succession, the newer state is no longer lost."),
+        ("Nach Updates wird jetzt auch einmal am Tag gesucht, nicht nur beim Start.",
+         "Updates are now also checked once a day, not only at start."),
+        ("Viele kleine Verbesserungen: Namensanfang mit „Übernehmen“, Bedienung per Tastatur, kein Einfrieren beim "
+         "Umschalten der Bedingungen, klarere Meldungen.",
+         "Many small improvements: name prefix with “Apply”, keyboard access, no freezing when switching "
+         "conditions, clearer messages."),
+    ]),
     ("0.2.1", [
-        ("Updates funktionieren wieder. In 0.2.0 fand Completionist neue Versionen, zeigte sie wegen eines "
+        ("Updates funktionieren wieder. In 0.1.0 und 0.2.0 fand Completionist neue Versionen, zeigte sie wegen eines "
          "Fehlers aber nicht an, und das Installieren brach still ab. Ab jetzt kommen Updates wieder automatisch.",
-         "Updates work again. 0.2.0 found new versions but didn't show them because of a bug, and installing quit "
+         "Updates work again. 0.1.0 and 0.2.0 found new versions but didn't show them because of a bug, and installing quit "
          "silently. From now on, updates come automatically again."),
         ("Gibt es eine neue Version, fragt ein Fenster einmal nach: „Jetzt aktualisieren“ oder „Später“ (dann "
          "wieder nach 7 Tagen).",
@@ -58,15 +77,11 @@ NEUIGKEITEN = [
 
 def neuigkeiten(seit=None, bis=None):
     """[(version, [Text, ...])] in der aktuellen Sprache, neueste zuerst; nur Versionen > seit und <= bis."""
-    import re as _re
-
-    def tup(v):
-        return tuple(int(x) for x in _re.findall(r"\d+", v or "0")[:4])
     erg = []
     for v, punkte in NEUIGKEITEN:
-        if seit is not None and tup(v) <= tup(seit):
+        if seit is not None and version_tupel(v) <= version_tupel(seit):
             continue
-        if bis is not None and tup(v) > tup(bis):
+        if bis is not None and version_tupel(v) > version_tupel(bis):
             continue
         erg.append((v, [p[1] if tx.SPRACHE == "en" else p[0] for p in punkte]))
     return erg

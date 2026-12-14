@@ -6,14 +6,14 @@ import logging, os, threading, time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from kern.kartenindex import _sicht_cache
+from kern.kartenindex import sicht_cache_leeren
 from kern.waechter import finde_plaetze, liste_spielstaende, vorschau
 from oberflaeche import aussehen
-from oberflaeche.helfer import Rollrahmen, fehler_text, zeit_text
+from oberflaeche.helfer import Rollrahmen, fehler_text, mitwachsen, zeit_text
 from spiel.spielstand import profil_anzeigename
 from system.autostart import autostart_setzen
 from system.extractor import EXTRACTOR_SEITE, PLATZ_BENOETIGT, einrichten, finde_extractor, lade_extractor
-from system.pfade import daten_ordner, oeffne_url
+from system.pfade import daten_ordner, oeffne_url, sha256_datei
 from system.spielsuche import finde_cloud_profile, finde_profile, finde_spielordner, freier_platz, index_passt, pruefe_spielordner, unterordner_korrigieren
 from system.updates import virustotal_url
 from system.version import REPO
@@ -145,7 +145,9 @@ class AssistentTeil:
         ttk.Label(z, text=" · ").pack(side="left")
         l = ttk.Label(z, text=tr("mehr_erfahren"), foreground=self.p.akzent, cursor="hand2")
         l.pack(side="left")
-        l.bind("<Button-1>", lambda e: oeffne_url("https://github.com/%s#windows-hinweis" % REPO))
+        l.bind("<Button-1>", lambda e: oeffne_url(
+            "https://github.com/%s/blob/main/docs/%s" % (REPO, "de/faq.md#windows-warnung" if tx.SPRACHE == "de"
+                                                       else "en/faq.md#windows-warning")))
 
     # 3 Spielordner
     def _a3(self, f):
@@ -225,10 +227,9 @@ class AssistentTeil:
     def _a5(self, f):
         self._a_titel(f, "a5_titel")
         self._text(f, tr("a5_text"))
-        status = ttk.Label(f, text="", wraplength=860, justify="left")
         knoepfe = ttk.Frame(f)
         knoepfe.pack(anchor="w", pady=6)
-        status.pack(anchor="w", pady=6)
+        status = mitwachsen(ttk.Label(f, text=""), anchor="w", pady=6)
 
         def zeigen():
             p = finde_extractor(self.e)
@@ -243,7 +244,7 @@ class AssistentTeil:
             def arbeit():
                 try:
                     lade_extractor()
-                    self.e["extractor_eigen"] = None
+                    self.e["extractor_eigen"] = self.e["extractor_eigen_sha256"] = None
                     self.q.put({"typ": "ui", "f": lambda: (zeigen(), b1.configure(state="normal"))})
                 except Exception as fehler:
                     log.exception("Extractor laden")
@@ -257,6 +258,11 @@ class AssistentTeil:
             p = filedialog.askopenfilename(title="extractor.exe",
                                            filetypes=[("extractor.exe", "*.exe"), ("*", "*")])
             if p:
+                try:
+                    self.e["extractor_eigen_sha256"] = sha256_datei(p)
+                except OSError as fehler:
+                    messagebox.showerror(tr("fehler"), fehler_text(fehler), parent=self.root)
+                    return
                 self.e["extractor_eigen"] = os.path.normpath(p)
                 self.speichern()
                 zeigen()
@@ -282,8 +288,7 @@ class AssistentTeil:
             ttk.Label(f, text=tr("a6_zu_wenig"), foreground=self.p.fehler).pack(anchor="w")
         self.a6_balken = ttk.Progressbar(f, maximum=1000, length=600)
         self.a6_balken.pack(fill="x", pady=10)
-        self.a6_status = ttk.Label(f, text="", wraplength=860, justify="left")
-        self.a6_status.pack(anchor="w")
+        self.a6_status = mitwachsen(ttk.Label(f, text=""), anchor="w")
         self.a6_knopf = ttk.Button(f, text=tr("a6_start"), command=self._a6_start)
         self.a6_knopf.pack(anchor="w", pady=8)
         if not genug:
@@ -328,7 +333,7 @@ class AssistentTeil:
                     self.status_anzeige()
                     if not self.da("a6_balken"):
                         # Einrichtungsseite gibt es nicht mehr: Ergebnis trotzdem übernehmen
-                        _sicht_cache.clear()
+                        sicht_cache_leeren()
                         self.waechter_starten()
                         self.hauptfenster()
                         return
@@ -388,21 +393,36 @@ class AssistentTeil:
         staende = liste_spielstaende([p for p, _, _ in finde_profile()])
         self.a8_staende = staende
         self._a8_vorschau(staende[0] if staende else None)
+        if getattr(self, "_a8_timer", None):                 # nie zwei Suchschleifen gleichzeitig
+            self.root.after_cancel(self._a8_timer)
+            self._a8_timer = None
         self._a8_suchen()
 
     def _a8_suchen(self):
+        """Sucht alle 2,5 s nach dem neuen Spielstand. Das Lesen der Spielstaende laeuft im Hintergrund."""
+        self._a8_timer = None
         if self.a_schritt != 8 or not self.a8_gefunden.winfo_exists():
             return
-        try:
-            pl = finde_plaetze([p for p, _, _ in finde_profile()], self.e.get("praefix"))
-        except Exception:
-            pl = []
-        if pl:
-            self.a8_gefunden.configure(text=tr("a8_gefunden", pl[0][3], profil_anzeigename(pl[0][1])),
-                                       foreground=self.p.ok)
-        else:
-            self.a8_gefunden.configure(text=tr("a8_warte", self.e.get("praefix")), foreground=self.p.text2)
-        self.root.after(2500, self._a8_suchen)
+        praefix = self.e.get("praefix")
+
+        def arbeit():
+            try:
+                pl = finde_plaetze([p for p, _, _ in finde_profile()], praefix)
+            except Exception:
+                log.info("Suche nach dem Spielstand", exc_info=True)
+                pl = []
+            self.q.put({"typ": "ui", "f": lambda: anzeigen(pl)})
+
+        def anzeigen(pl):
+            if self.a_schritt != 8 or not self.a8_gefunden.winfo_exists():
+                return
+            if pl:
+                self.a8_gefunden.configure(text=tr("a8_gefunden", pl[0][3], profil_anzeigename(pl[0][1])),
+                                           foreground=self.p.ok)
+            else:
+                self.a8_gefunden.configure(text=tr("a8_warte", praefix), foreground=self.p.text2)
+            self._a8_timer = self.root.after(2500, self._a8_suchen)
+        threading.Thread(target=arbeit, daemon=True).start()
 
     def _a8_vorschau(self, stand):
         for w in self.a8_bereich.winfo_children():
@@ -415,30 +435,47 @@ class AssistentTeil:
         mtime, pfad, prof, name = stand
         z = ttk.Frame(f)
         z.pack(fill="x")
-        ttk.Label(z, text=tr("a8_letzter", name, zeit_text(time.strftime("%Y-%m-%d %H:%M:%S",
-                                                                         time.localtime(mtime))), prof),
-                  wraplength=640, justify="left").pack(side="left")
+        mitwachsen(ttk.Label(z, text=tr("a8_letzter", name, zeit_text(time.strftime(
+            "%Y-%m-%d %H:%M:%S", time.localtime(mtime))), prof), justify="left"), side="left", expand=True)
         if len(self.a8_staende) > 1:
             ttk.Button(z, text=tr("a8_anderer"), command=self._a8_anderer).pack(side="right")
-        try:
-            n_st, laender = vorschau(self.index, pfad, {
-                "bedingungen": self.e["bedingungen"]})
-        except Exception as fehler:
-            log.warning("Vorschau: %s", fehler)
-            binaer = getattr(fehler, "art", None) == "binaer"
-            ttk.Label(f, text=tr("w_binaer") if binaer else tr("w_lesen", fehler), foreground=self.p.fehler,
-                      wraplength=820, justify="left").pack(anchor="w", pady=6)
-            return
-        if not n_st:
-            return
-        rahmen = ttk.Frame(f, padding=10, relief="groove")
-        rahmen.pack(fill="x", pady=8)
-        txt = tr("a8_vorschau", n_st, tr("a8_laender", len(laender)) if laender else "")
-        self._text(rahmen, txt)
-        var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(rahmen, text=tr("a8_verstanden"), variable=var,
-                        command=lambda: self._a_ok(var.get())).pack(anchor="w")
+        laedt = ttk.Label(f, text=tr("a8_liest"), style="Klein.TLabel")
+        laedt.pack(anchor="w", pady=6)
         self._a_ok(False)
+        regeln = {"bedingungen": dict(self.e["bedingungen"])}
+
+        def arbeit():                                 # einen ganzen Spielstand lesen dauert: im Hintergrund
+            try:
+                erg = vorschau(self.index, pfad, regeln)
+                self.q.put({"typ": "ui", "f": lambda: zeigen(erg, None)})
+            except Exception as fehler:
+                log.warning("Vorschau: %s", fehler)
+                self.q.put({"typ": "ui", "f": lambda f=fehler: zeigen(None, f)})
+
+        def zeigen(erg, fehler):
+            if not laedt.winfo_exists():
+                return                                # inzwischen anderer Stand gewaehlt oder Schritt verlassen
+            laedt.destroy()
+            if fehler is not None:
+                binaer = getattr(fehler, "art", None) == "binaer"
+                mitwachsen(ttk.Label(f, text=tr("w_binaer") if binaer else tr("w_lesen", fehler),
+                                     foreground=self.p.fehler, justify="left"), anchor="w", pady=6)
+                # Mit einem nicht lesbaren Spielstand funktioniert nichts: erst nach Bestaetigung weiter
+                var = tk.BooleanVar(value=False)
+                ttk.Checkbutton(f, text=tr("a8_trotzdem"), variable=var,
+                                command=lambda: self._a_ok(var.get())).pack(anchor="w")
+                return
+            n_st, laender = erg
+            if not n_st:
+                self._a_ok(True)
+                return
+            rahmen = ttk.Frame(f, padding=10, relief="groove")
+            rahmen.pack(fill="x", pady=8)
+            self._text(rahmen, tr("a8_vorschau", n_st, tr("a8_laender", len(laender)) if laender else ""))
+            var = tk.BooleanVar(value=False)
+            ttk.Checkbutton(rahmen, text=tr("a8_verstanden"), variable=var,
+                            command=lambda: self._a_ok(var.get())).pack(anchor="w")
+        threading.Thread(target=arbeit, daemon=True).start()
 
     def _a8_anderer(self):
         d = self.dialog(tr("a8_anderer"))

@@ -35,7 +35,8 @@ def lies_defs_voll(ordner_liste):
                     continue
                 pfad = os.path.join(wurzel, f)
                 try:
-                    s = open(pfad, "r", encoding="utf-8", errors="replace").read()
+                    with open(pfad, "r", encoding="utf-8", errors="replace") as fh:
+                        s = fh.read()
                 except OSError:
                     continue
                 if "country_data" in s:

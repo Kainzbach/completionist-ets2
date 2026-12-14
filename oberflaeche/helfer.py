@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Kleine Helfer für das Fenster."""
-import datetime, locale, os
+import datetime, locale, logging, os
 import tkinter as tk
 from tkinter import ttk
 
 from texte import texte as tx
 from texte.texte import tr
+
+log = logging.getLogger("completionist")
 
 
 def dpi_scharf():
@@ -20,7 +22,7 @@ def dpi_scharf():
                 import ctypes
                 ctypes.windll.user32.SetProcessDPIAware()
             except Exception:
-                pass
+                log.info("Hohe Bildschirmaufloesung (DPI) nicht gesetzt", exc_info=True)
 
 
 def system_sprache():
@@ -30,7 +32,7 @@ def system_sprache():
             import ctypes
             return "de" if (ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF) == 0x07 else "en"
         except Exception:
-            pass
+            log.info("Systemsprache nicht lesbar", exc_info=True)
     try:
         name = locale.getlocale()[0] or os.environ.get("LANG", "")
     except ValueError:
@@ -61,8 +63,11 @@ def ton():
             winsound.PlaySound("SystemAsterisk", winsound.SND_ALIAS | winsound.SND_ASYNC)
             return True
     except Exception:
-        pass
+        log.info("Ton nicht abgespielt", exc_info=True)
     return False
+
+
+MONATE_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def zeit_text(zeit):
@@ -76,7 +81,9 @@ def zeit_text(zeit):
         return "%s %s" % (tr("heute"), d.strftime("%H:%M"))
     if d.date() == heute - datetime.timedelta(days=1):
         return "%s %s" % (tr("gestern"), d.strftime("%H:%M"))
-    return d.strftime("%d.%m. %H:%M") if tx.SPRACHE == "de" else d.strftime("%b %d, %H:%M")
+    if tx.SPRACHE == "de":
+        return d.strftime("%d.%m. %H:%M")
+    return "%s %d, %s" % (MONATE_EN[d.month - 1], d.day, d.strftime("%H:%M"))   # unabhaengig von der Windows-Sprache
 
 
 def mitwachsen(label, **pack):
@@ -109,8 +116,18 @@ class Rollrahmen(ttk.Frame):
         self.c.pack(side="left", fill="both", expand=True)
         self.innen.bind("<Configure>", self._groesse)
         self.c.bind("<Configure>", self._groesse)
-        self.c.bind("<Enter>", lambda e: self.c.bind_all("<MouseWheel>", self._rad))
-        self.c.bind("<Leave>", lambda e: self.c.unbind_all("<MouseWheel>"))
+        self.c.bind("<Enter>", self._rad_an)
+        self.c.bind("<Leave>", self._rad_aus)
+
+    RAD = ("<MouseWheel>", "<Button-4>", "<Button-5>")       # Windows/macOS; Linux meldet Button-4/5
+
+    def _rad_an(self, _=None):
+        for r in self.RAD:
+            self.c.bind_all(r, self._rad)
+
+    def _rad_aus(self, _=None):
+        for r in self.RAD:
+            self.c.unbind_all(r)
 
     def _groesse(self, _=None):
         breite = self.c.winfo_width()
@@ -120,7 +137,10 @@ class Rollrahmen(ttk.Frame):
         self.c.configure(scrollregion=self.c.bbox("all"))
 
     def _rad(self, e):
-        self.c.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
+        if getattr(e, "num", None) in (4, 5):
+            self.c.yview_scroll(-1 if e.num == 4 else 1, "units")
+        else:
+            self.c.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
 
 
 def fehler_text(fehler):

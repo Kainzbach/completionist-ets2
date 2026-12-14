@@ -9,7 +9,7 @@ from tkinter import ttk
 from kern.kartenindex import name_trophaee, name_video
 from kern.regeln import GARAGE_GROSS, STANDARD_REGELN
 from oberflaeche import aussehen, flaggen
-from oberflaeche.helfer import Rollrahmen
+from oberflaeche.helfer import Rollrahmen, mitwachsen
 from texte import texte as tx
 from texte.texte import tr
 
@@ -19,8 +19,7 @@ class UebersichtTeil:
 
     def uebersicht_bauen(self):
         f = self.t_ueb
-        self.kein_platz = ttk.Label(f, text="", foreground=self.p.fehler, wraplength=900, justify="left")
-        self.kein_platz.pack(anchor="w", fill="x")
+        self.kein_platz = mitwachsen(ttk.Label(f, text="", foreground=self.p.fehler), anchor="w")
         karte = ttk.LabelFrame(f, text=tr("letzte"), padding=8)
         karte.pack(fill="x", pady=(4, 8))
         kz = ttk.Frame(karte)
@@ -66,7 +65,17 @@ class UebersichtTeil:
         z = []
         if ev["typ"] == "fehler":
             art = ev.get("art")
-            z.append(("warnung", "⚠ " + (tr("w_binaer") if art == "binaer" else tr("w_lesen", ev.get("text", art)))))
+            if art == "binaer":
+                t = tr("w_binaer")
+            elif art == "unvollstaendig":
+                t = tr("w_unvollstaendig")
+            elif art == "veraltet":
+                t = tr("w_veraltet")
+            elif art == "schreiben":
+                t = tr("w_schreiben", ev.get("text", ""))
+            else:
+                t = tr("w_lesen", ev.get("text", art))
+            z.append(("warnung", "⚠ " + t))
             return z
         neu = ev.get("neu", {})
         sp = tx.SPRACHE
@@ -104,11 +113,11 @@ class UebersichtTeil:
         if not z:
             z.append(("nichts", tr("k_nichts")))
         for art, inhalt in ev.get("warnungen", []):
-            key = {"dlc_fehlt_im_index": "w_dlc", "kartenmod": "w_kartenmod",
+            key = {"dlc_fehlt_im_index": "w_dlc", "dlc_unbekannt": "w_dlc_unbekannt", "kartenmod": "w_kartenmod",
                    "kartenmod_vielleicht": "w_kartenmod_vielleicht", "mods": "w_mods"}.get(art)
             if not key:
                 continue
-            if art in ("kartenmod_vielleicht", "mods"):     # nur Hinweis: ruhig, nicht rot
+            if art in ("kartenmod_vielleicht", "mods", "dlc_unbekannt"):     # nur Hinweis: ruhig, nicht rot
                 z.append(("klein", "ⓘ " + tr(key, inhalt)))
             else:
                 z.append(("warnung", "⚠ " + tr(key, inhalt)))
@@ -194,7 +203,7 @@ class UebersichtTeil:
             s["ab"] = not s.get("ab")
         else:
             s["spalte"], s["ab"] = spalte, spalte != "land"      # Prozente: groesste zuerst, Land: A-Z
-        self.speichern()
+        self.speichern(still=True)
         self.tabelle_zeigen()
 
     def _flaggen_zelle(self, z, land, text, farbe, bg, schrift):
@@ -208,6 +217,8 @@ class UebersichtTeil:
         c.pack(fill="both", expand=True, padx=(0, 0), pady=0)
         schl = (land, bg, h)
         bilder = self.__dict__.setdefault("_flaggen_bilder", {})
+        if len(bilder) > 200:            # nach Farb- oder Moduswechseln nicht endlos alte Bilder sammeln
+            bilder.clear()
         if schl not in bilder:
             bild = tk.PhotoImage(width=fb, height=h)
             if flaggen.FLAGGEN.get(land):
@@ -249,10 +260,13 @@ class UebersichtTeil:
             z = zelle(0, j, p.karte)
             pfeil = (" ▼" if sortierung.get("ab") else " ▲") if sortierung.get("spalte") == sp else ""
             l = tk.Label(z, text=punkt + name + pfeil, background=p.karte, foreground=farbe, font=fett,
-                         cursor="hand2")
+                         cursor="hand2", takefocus=1, highlightthickness=1, highlightbackground=p.karte,
+                         highlightcolor=p.akzent)
             l.pack(anchor="w")
             for w in (z, l):
                 w.bind("<Button-1>", lambda e, sp=sp: self._sortieren(sp))
+            for taste in ("<Return>", "<space>"):              # auch per Tastatur (Tab, dann Enter)
+                l.bind(taste, lambda e, sp=sp: self._sortieren(sp))
 
         werte = {land: {feld: self._zellwert(st[land], feld) for feld, _, _ in self.SPALTEN} for land in st}
         gesamt = {land: self._gesamt(st[land], bed) for land in st}
@@ -271,7 +285,7 @@ class UebersichtTeil:
             fertig = d["erledigt"]
             bg = p.zebra if i % 2 == 0 else p.karte
             if fertig:
-                bg = aussehen._mischen(bg, p.ok, .22)
+                bg = aussehen.mischen(bg, p.ok, .22)
             name = ("✓ " if fertig else "") + tx.land_name(land)
             z = zelle(i, 0, bg)
             if flaggen_an:
@@ -314,5 +328,5 @@ class UebersichtTeil:
         if anteil >= 1:
             return p.ok
         if anteil < .5:
-            return aussehen._mischen(p.fehler, p.warte, anteil * 2)
-        return aussehen._mischen(p.warte, p.ok, (anteil - .5) * 2)
+            return aussehen.mischen(p.fehler, p.warte, anteil * 2)
+        return aussehen.mischen(p.warte, p.ok, (anteil - .5) * 2)

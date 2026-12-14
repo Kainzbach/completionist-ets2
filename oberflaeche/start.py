@@ -49,8 +49,9 @@ def main(argv=None):
     log.info("Completionist %s startet (%s)", VERSION, " ".join(argv) or "-")
     if "--nach-update" in argv:
         log.info("Nach dem Update gestartet")
-    ruf = {"f": None, "ende": None}
-    instanz = EineInstanz(lambda: ruf["f"] and ruf["f"](), lambda: ruf["ende"] and ruf["ende"]())
+    ruf = {"f": None, "ende": None, "frei": lambda: True}
+    instanz = EineInstanz(lambda: ruf["f"] and ruf["f"](), lambda: ruf["ende"] and ruf["ende"](),
+                          lambda: ruf["frei"]())
     if not instanz.bin_erste():
         log.info("Laeuft schon, vorhandenes Fenster wird nach vorn geholt")
         return 0
@@ -64,6 +65,7 @@ def main(argv=None):
     app.instanz = instanz
     ruf["f"] = lambda: app.q.put({"typ": "ui", "f": app.zeigen})
     ruf["ende"] = lambda: app.q.put({"typ": "ui", "f": app.beenden})
+    ruf["frei"] = lambda: not (app.einlesen_laeuft or app.update_laeuft)   # sonst bleibt die alte offen
     root.mainloop()
     instanz.schliessen()
     return 0

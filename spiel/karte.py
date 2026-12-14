@@ -248,7 +248,8 @@ def lies_karte_land(ordner, fortschritt=None):
         gr = sektor_grenzen(os.path.basename(pfad))
         if gr is None:
             continue
-        d = open(pfad, "rb").read()
+        with open(pfad, "rb") as fh:
+            d = fh.read()
         if sektor_ist_leer(d):
             continue
         blk = finde_knotenblock(d, gr)

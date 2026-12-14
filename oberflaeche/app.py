@@ -6,7 +6,7 @@ import logging, os, queue, re, sys, threading, time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from kern.kartenindex import _sicht_cache, lade_index, name_stadt
+from kern.kartenindex import lade_index, name_stadt, sicht_cache_leeren
 from kern.regeln import regeln_aus
 from kern.waechter import Waechter
 from oberflaeche import aussehen
@@ -14,7 +14,7 @@ from oberflaeche.assistent import AssistentTeil
 from oberflaeche.dialoge import DialogeTeil
 from oberflaeche.einstellungen_seite import EinstellungenTeil
 from oberflaeche.fehlt import FehltTeil
-from oberflaeche.helfer import fehler_text, symbol_bild, system_sprache, ton
+from oberflaeche.helfer import fehler_text, mitwachsen, symbol_bild, system_sprache, ton
 from oberflaeche.protokoll_seite import ProtokollTeil
 from oberflaeche.uebersicht import UebersichtTeil
 from oberflaeche.verlauf import VerlaufTeil
@@ -24,8 +24,8 @@ from system.konfig import einstellungen_laden, einstellungen_speichern
 from system.pfade import (daten_ordner, index_pfad, ist_tragbar, json_lesen, nach_beenden_starten, oeffne_url,
                           ordner_oeffnen)
 from system.spielsuche import finde_profile, index_passt, pruefe_spielordner
-from system.updates import pruefe_update
-from system.version import KOFI, STEAM_SPIELEN
+from system.updates import pruefe_update, unter_mindestversion
+from system.version import KOFI, REPO, STEAM_SPIELEN, VERSION
 from texte import texte as tx
 from texte.texte import tr
 
@@ -64,6 +64,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         self.plaetze = []                # [(Schluessel, Profil, Name)]
         self.platz = None
         self.update_info = None
+        self.veraltet = None              # Mindestversion, wenn diese Version zu alt ist (dann wird nichts geschrieben)
         self.update_laeuft = False       # Update wird geladen: Beenden aus dem Tray wartet
         self.upd_hinweis_gezeigt = False # Update-Fenster in dieser Sitzung schon gezeigt
         self.einlesen_anteil = 0.0
@@ -73,11 +74,13 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         self.fehlt_cache = {}
         self.verlauf_pfad = os.path.join(daten_ordner(), "verlauf.json")
         try:
-            self.verlauf = json_lesen(self.verlauf_pfad)
+            v = json_lesen(self.verlauf_pfad)
+            self.verlauf = [x for x in v if isinstance(x, dict) and isinstance(x.get("platz"), str)] \
+                if isinstance(v, list) else []
         except (OSError, ValueError):
             self.verlauf = []
         self.farben = dict(tx.FARBEN_STANDARD, **{k: v for k, v in (self.e.get("farben") or {}).items()
-                                                     if k in tx.FARBEN_STANDARD})
+                                                     if k in tx.FARBEN_STANDARD and tx.ist_farbe(v)})
 
         root.title(tr("titel"))
         self._startgroesse()
@@ -92,7 +95,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
                 self._icon = ImageTk.PhotoImage(self.bild)
                 root.iconphoto(True, self._icon)
             except Exception:
-                pass
+                log.info("Fenstersymbol nicht gesetzt", exc_info=True)
         self.farben_setzen()
         root.protocol("WM_DELETE_WINDOW", self.fenster_zu)
         root.report_callback_exception = lambda *a: log.error("Fehler im Fenster", exc_info=a)
@@ -111,8 +114,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             root.after(500, lambda: self.neu_einlesen(automatisch=True, text_key="index_veraltet"))
         else:
             self.assistent(1)
-        if self.e.get("updates", True):
-            threading.Thread(target=self._update_suchen, daemon=True).start()
+        threading.Thread(target=self._update_suchen, daemon=True).start()
         self._neuigkeiten_vormerken()
         root.after(300, self.pumpe)
 
@@ -184,10 +186,12 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             self.index = None
             return False
 
-    def speichern(self):
+    def speichern(self, still=False):
+        """Einstellungen speichern. still: ohne „✓ Gespeichert“ (fuer Ansichtssachen wie Sortieren, Aufklappen)."""
         self.e["farben"] = {k: v for k, v in self.farben.items() if tx.FARBEN_STANDARD.get(k) != v}
         einstellungen_speichern(self.e)
-        self.bestaetigen(getattr(self, "gespeichert_l", None), tr("gespeichert"))
+        if not still:
+            self.bestaetigen(getattr(self, "gespeichert_l", None), tr("gespeichert"))
 
     def kofi_knopf_zeigen(self):
         """Knopf „♥ Unterstützen“ im Kopf – lässt sich in den Einstellungen ausblenden (im „?“ immer da)."""
@@ -264,7 +268,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             try:
                 self.tray.stop()
             except Exception:
-                pass
+                log.info("Taskleistensymbol nicht beendet", exc_info=True)
         if self.instanz:
             self.instanz.schliessen()
         self.root.destroy()
@@ -291,7 +295,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             self.tray._message_handlers = {k: (neu if v == alt else v)
                                            for k, v in getattr(self.tray, "_message_handlers", {}).items()}
         except Exception:
-            pass
+            log.info("Klick auf Benachrichtigung nicht verbunden (pystray)", exc_info=True)
         try:
             self.tray.run_detached()
         except Exception:
@@ -349,7 +353,10 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         elif typ == "neu_einrichten":
             self.neu_einlesen(automatisch=True)
         elif typ == "update":
-            self.update_info = ev["info"]
+            self.update_info = ev["info"] or self.update_info
+            self.veraltet = ev.get("veraltet")
+            if self.waechter:
+                self.waechter.schreibsperre = self.veraltet
             self.update_leiste()
         elif typ == "fehlt":
             self.fehlt_cache[ev["platz"]] = ev["daten"]
@@ -364,6 +371,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
                 index_pruefen=lambda: index_passt(self.index, self.e.get("spielordner")))
         else:
             self.waechter.index = self.index
+        self.waechter.schreibsperre = self.veraltet
         if self.thread is None or not self.thread.is_alive():
             self.thread = threading.Thread(target=self._schleife, daemon=True)
             self.thread.start()
@@ -374,13 +382,11 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         while not self.stop.is_set():
             if not self.pausiert and not self.einlesen_laeuft and self.waechter:
                 try:
-                    with self.sperre:
-                        evs = self.waechter.schritt()
-                    for e in evs:
+                    for e in self.waechter.schritt(self.sperre):
                         self.q.put(e)
-                except Exception as f:
+                except Exception as f:            # z. B. Profilordner nicht lesbar; einzelne Plaetze faengt schritt
                     log.exception("Ueberwachung")
-                    self.q.put({"typ": "fehler", "art": "lesen", "platz": self.platz or "?", "name": "",
+                    self.q.put({"typ": "fehler", "art": "lesen", "platz": self.platz or "", "name": "",
                                 "text": str(f)})
             self.stop.wait(3)
 
@@ -390,10 +396,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         log.info("Regeln geaendert: %s", ", ".join("%s %s" % (k, "an" if v else "aus") for k, v in bed.items()))
         self.speichern()
         if self.waechter:
-            with self.sperre:
-                self.waechter.stempel.clear()
-                for z in self.waechter.zustand.values():
-                    z["hash"] = None
+            self.waechter.alles_neu_pruefen()     # ohne Sperre: das Fenster wartet nie auf die Ueberwachung
         self.fehlt_cache.clear()
 
     def stadt(self, s):
@@ -548,13 +551,13 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
 
     def fortschritt_gedrosselt(self, anteil):
         """Fortschritt hoechstens fuenfmal pro Sekunde ans Fenster melden. Sonst flutet das Einlesen die
-        Warteschlange, das Fenster kommt nicht mehr zum Zeichnen und wirkt eingefroren. Die kurze Pause gibt
-        dem Fenster zusaetzlich Rechenzeit."""
-        time.sleep(0.001)
+        Warteschlange, das Fenster kommt nicht mehr zum Zeichnen und wirkt eingefroren. Die kurze Pause beim
+        Melden gibt dem Fenster zusaetzlich Rechenzeit (nur dann, sonst bremst sie das Einlesen)."""
         jetzt = time.monotonic()
         if anteil < 1.0 and jetzt - getattr(self, "_fs_zuletzt", 0.0) < 0.2:
             return False
         self._fs_zuletzt = jetzt
+        time.sleep(0.001)
         return True
 
     def einlesen_fehlgeschlagen(self, meldung):
@@ -611,7 +614,7 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
 
                 def ok():
                     self.index = idx
-                    _sicht_cache.clear()
+                    sicht_cache_leeren()
                     self.einlesen_laeuft = False
                     self.waechter_starten()
                     self.regeln_geaendert()
@@ -635,15 +638,18 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         if not was:
             return
         self.stop.set()
-        time.sleep(0.3)
+        if self.thread:
+            self.thread.join(timeout=60)      # die Ueberwachung darf danach nichts mehr anlegen
         log.info("Alles loeschen (%s)", was)
         alles_loeschen()
         if was == "alles":
             messagebox.showinfo(tr("l_tschuess_titel"), tr("l_tschuess_alles"), parent=self.root)
             deinst = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "unins000.exe")
             try:
-                nach_beenden_starten(deinst)
+                # /SILENT: du hast schon zweimal bestaetigt, und die Daten sind schon geloescht (keine zweite Frage)
+                nach_beenden_starten(deinst, "/SILENT")
             except Exception:
+                log.exception("Deinstallation starten")
                 messagebox.showerror(tr("fehler"), tr("l_deinst_fehler"), parent=self.root)
         else:
             messagebox.showinfo(tr("l_tschuess_titel"),
@@ -654,19 +660,42 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         self._abschliessen()
 
     def _update_suchen(self):
-        try:
-            info = pruefe_update()
-            if info:
-                log.info("Update verfuegbar: %s", info["version"])
-                self.q.put({"typ": "update", "info": info})
-        except Exception as f:
-            log.info("Update-Pruefung nicht moeglich: %s", f)
+        """Beim Start und danach einmal am Tag (mit Autostart laeuft Completionist oft wochenlang)."""
+        while not self.stop.is_set():
+            if self.e.get("updates", True):
+                try:
+                    info, mindest = pruefe_update()
+                    veraltet = mindest if unter_mindestversion(mindest) else None
+                    if self.waechter:
+                        self.waechter.schreibsperre = veraltet
+                    if veraltet:
+                        log.warning("Version %s ist aelter als die Mindestversion %s: Spielstaende werden nicht "
+                                    "mehr veraendert", VERSION, mindest)
+                    if info:
+                        log.info("Update verfuegbar: %s", info["version"])
+                    if info or veraltet != self.veraltet:
+                        self.q.put({"typ": "update", "info": info, "veraltet": veraltet})
+                except Exception as f:
+                    log.info("Update-Pruefung nicht moeglich: %s", f)
+            self.stop.wait(24 * 3600)
 
     def update_leiste(self):
         if not self.da("upd_rahmen"):
             return
         for w in self.upd_rahmen.winfo_children():
             w.destroy()
+        if self.veraltet:                            # Mindestversion: deutlich und dauerhaft, ohne „Später“
+            z = tk.Frame(self.upd_rahmen, background=self.p.fehler, padx=8, pady=6)
+            z.pack(fill="x", pady=(6, 0))
+            mitwachsen(tk.Label(z, text=tr("upd_veraltet", VERSION, self.veraltet), background=self.p.fehler,
+                                foreground="#ffffff", justify="left", font=("Segoe UI", 10, "bold")), side="left", expand=True)
+            if self.update_info:
+                ttk.Button(z, text=tr("upd_seite" if ist_tragbar() else "upd_jetzt"),
+                           command=self.update_dialog).pack(side="right")
+            else:
+                ttk.Button(z, text=tr("upd_seite"), command=lambda: oeffne_url(
+                    "https://github.com/%s/releases/latest" % REPO)).pack(side="right")
+            return
         if not self.update_info:
             return
         z = ttk.Frame(self.upd_rahmen, padding=6, relief="groove")

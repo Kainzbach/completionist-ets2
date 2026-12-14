@@ -9,6 +9,8 @@ from system.pfade import unterordner
 
 log = logging.getLogger("completionist")
 
+PROTOKOLL_MAX = 5 * 1024 * 1024
+
 
 def protokoll_starten():
     ordner = unterordner("protokolle")
@@ -21,11 +23,28 @@ def protokoll_starten():
             pass
 
     class TagesDatei(logging.Handler):
+        """Schreibt in die Datei des Tages. Gleiche Meldungen direkt hintereinander werden zusammengefasst, und
+        eine Tagesdatei waechst nicht ueber PROTOKOLL_MAX (sonst koennte ein Dauerfehler die Platte fuellen)."""
+        letzte, wiederholt = None, 0
+
         def emit(self, rec):
             try:
+                text = self.format(rec)
+                kern = (rec.levelno, rec.getMessage(), rec.exc_info is not None)
+                if kern == self.letzte:
+                    self.wiederholt += 1
+                    return
                 p = os.path.join(ordner, time.strftime("%Y-%m-%d") + ".txt")
+                groesse = os.path.getsize(p) if os.path.exists(p) else 0
+                if groesse > PROTOKOLL_MAX:
+                    return
                 with open(p, "a", encoding="utf-8") as fh:
-                    fh.write(self.format(rec) + "\n")
+                    if self.wiederholt:
+                        fh.write("          (vorige Meldung noch %dx wiederholt)\n" % self.wiederholt)
+                    fh.write(text + "\n")
+                    if groesse + len(text) > PROTOKOLL_MAX:
+                        fh.write("          (Protokoll fuer heute voll, weitere Meldungen werden verworfen)\n")
+                self.letzte, self.wiederholt = kern, 0
             except Exception:
                 pass
     h = TagesDatei()
@@ -44,6 +63,7 @@ def protokoll_tage():
 
 def protokoll_lesen(tag):
     try:
-        return open(os.path.join(unterordner("protokolle"), tag + ".txt"), encoding="utf-8").read()
+        with open(os.path.join(unterordner("protokolle"), tag + ".txt"), encoding="utf-8", errors="replace") as fh:
+            return fh.read()
     except OSError:
         return ""

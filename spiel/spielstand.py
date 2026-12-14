@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Spielstände lesen: entschlüsseln, Listen, Fotoalbum, Garagen, Speicherplatz-Infos, Firmen aufdecken."""
-import os, re, zlib
+import logging, os, re, zlib
+
+log = logging.getLogger("completionist")
 
 
 # Schluessel zum Entschluesseln der ETS2-Spielstaende (oeffentlich bekannt,
@@ -19,8 +21,17 @@ class SpielstandFehler(Exception):
         self.art = art
 
 
+# Obergrenze fuer entpackte Spielstaende (echte sind wenige bis einige zehn MB). Schutz gegen praeparierte Dateien.
+ENTPACKT_MAX = 512 * 1024 * 1024
+
+
+def _lies_bytes(pfad):
+    with open(pfad, "rb") as fh:
+        return fh.read()
+
+
 def lese_spielstand(pfad):
-    roh = open(pfad, "rb").read()
+    roh = _lies_bytes(pfad)
     if roh[:4] == b"ScsC":
         try:
             from Crypto.Cipher import AES
@@ -30,7 +41,10 @@ def lese_spielstand(pfad):
         daten = roh[56:]
         daten = daten[: len(daten) - len(daten) % 16]
         klar = AES.new(SII_KEY, AES.MODE_CBC, iv).decrypt(daten)
-        roh = zlib.decompress(klar)
+        z = zlib.decompressobj()
+        roh = z.decompress(klar, ENTPACKT_MAX)
+        if z.unconsumed_tail:
+            raise SpielstandFehler("unbekannt", "Entpackter Spielstand ist unplausibel gross.")
     if roh[:4] == b"BSII":
         raise SpielstandFehler("binaer", "Binaeres Speicherformat wird nicht unterstuetzt.")
     if roh[:8] != b"SiiNunit":
@@ -51,7 +65,7 @@ def entschluessele_3nk(roh):
 
 
 def lies_textdatei(pfad):
-    roh = open(pfad, "rb").read()
+    roh = _lies_bytes(pfad)
     if roh[:4] == b"ScsC":
         return lese_spielstand(pfad)
     return entschluessele_3nk(roh).decode("utf-8", "replace")
@@ -61,11 +75,18 @@ def liste(text, name):
     return [m.group(1) for m in re.finditer(r"^[ \t]*%s\[\d+\]:[ \t]*(.*?)[ \t]*\r?$" % re.escape(name), text, re.M)]
 
 
+_ZEICHENKETTE = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+
+
 def spielstand_vollstaendig(text):
     """True, wenn der Spielstand-Text vollstaendig aussieht (beginnt mit SiiNunit, endet mit der schliessenden
-    Klammer, Klammern gehen auf). Schutz gegen halb geschriebene Dateien, wenn das Spiel noch speichert."""
+    Klammer, Klammern gehen auf). Schutz gegen halb geschriebene Dateien, wenn das Spiel noch speichert.
+    Klammern in Texten (z. B. ein Firmenname mit "{") zaehlen nicht mit."""
     s = text.rstrip()
-    return s.startswith("SiiNunit") and s.endswith("}") and s.count("{") == s.count("}")
+    if not (s.startswith("SiiNunit") and s.endswith("}")):
+        return False
+    ohne = _ZEICHENKETTE.sub('""', s)
+    return ohne.count("{") == ohne.count("}")
 
 
 def lies_album(pfad):
@@ -73,6 +94,7 @@ def lies_album(pfad):
         try:
             return set(re.findall(r"^[ \t]*landmark_id:[ \t]*(\S+)", lese_spielstand(pfad), re.M))
         except Exception:
+            log.warning("Fotoalbum nicht lesbar: %s", pfad, exc_info=True)
             return None
     return None
 

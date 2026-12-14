@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Completionist für ETS2 – Copyright (C) 2026 Kainzbach und Mitwirkende. Siehe LICENSE.
 """Alle Texte der Oberflaeche auf Deutsch und Englisch."""
-import logging
+import logging, re
 
 SPRACHE = "de"
 
@@ -61,8 +61,8 @@ T = {
         "• Für versteckte Straßen entscheidest du selbst in den Einstellungen: mit dem Land aufdecken oder "
         "jede selbst fahren.\n\n"
         "Geändert wird nur die Karte in deinem Spielstand – sonst nichts: kein Geld, keine Erfahrung, "
-        "keine Aufträge. Und nur in Spielständen, die „Completionist“ heißen. Alle anderen Spielstände und "
-        "die Autosaves fasst das Programm nie an.\n\n"
+        "keine Aufträge. Und nur in Spielständen, deren Name mit „Completionist“ beginnt (einstellbar). Alle "
+        "anderen Spielstände fasst das Programm nie an.\n\n"
         "Gut zu wissen: Durch das Aufdecken können die Steam-Erfolge „I am a GPS“ (60 %) und "
         "„Pathfinder“ (100 %) freigeschaltet werden. Die Stadt-Erfolge nicht – Städte musst du selbst besuchen.",
         "In ETS2 you reveal the map by driving roads. For 100 %, though, you'd have to drive every alley in "
@@ -77,7 +77,7 @@ T = {
         "• For hidden roads you decide in the settings: reveal them with the country or drive each one "
         "yourself.\n\n"
         "Only the map in your save is changed – nothing else: no money, no XP, no jobs. And only in saves "
-        "called “Completionist”. The program never touches any other save or the autosaves.\n\n"
+        "whose name starts with “Completionist” (adjustable). The program never touches any other save.\n\n"
         "Good to know: revealing can unlock the Steam achievements “I am a GPS” (60 %) and “Pathfinder” "
         "(100 %). Not the city achievements – you have to visit cities yourself."),
     "windows_hinweis": (
@@ -121,9 +121,9 @@ T = {
     "a4_titel": ("Profile", "Profiles"),
     "a4_text": (
         "Completionist beobachtet alle deine lokalen Profile. Du musst keins auswählen – bearbeitet "
-        "werden nur Spielstände, die „Completionist“ heißen.",
-        "Completionist watches all your local profiles. You don't have to pick one – only saves called "
-        "“Completionist” are edited."),
+        "werden nur Spielstände, deren Name mit „Completionist“ beginnt.",
+        "Completionist watches all your local profiles. You don't have to pick one – only saves whose name "
+        "starts with “Completionist” are edited."),
     "a4_keine": ("Keine lokalen Profile gefunden.", "No local profiles found."),
     "a4_cloud": (
         "Profile in der Steam Cloud werden noch nicht unterstützt. Wenn dein Profil fehlt, mach es lokal:\n"
@@ -153,20 +153,20 @@ T = {
     "a5_laedt": ("Wird geladen …", "Downloading …"),
     "datei_blockiert": (
         "Windows hat das Speichern verweigert ({}). Meist steckt der Virenscanner dahinter (z. B. Bitdefender), der "
-        "die Datei fälschlich für gefährlich hält. Lege dort eine Ausnahme für den Ordner "
-        "„%LOCALAPPDATA%\\Completionist“ an und versuch es erneut.",
+        "die Datei fälschlich für gefährlich hält. Gib genau diese Datei im Virenscanner frei (nicht den ganzen "
+        "Ordner) und versuch es erneut.",
         "Windows refused to save the file ({}). Usually the antivirus is behind it (e.g. Bitdefender), wrongly "
-        "treating the file as dangerous. Add an exception for the folder “%LOCALAPPDATA%\\Completionist” "
-        "there and try again."),
+        "treating the file as dangerous. Allow exactly this file in your antivirus (not the whole folder) and try "
+        "again."),
     "a5_fehler": ("Laden fehlgeschlagen: {}\nDu kannst ihn auch selbst laden und hier auswählen.",
                   "Download failed: {}\nYou can also download it yourself and select it here."),
 
     "a6_titel": ("Karte einlesen", "Reading the map"),
     "a6_text": (
         "Jetzt wird die Karte einmalig eingelesen. Das dauert ein paar Minuten. Die entpackten Daten "
-        "werden danach gelöscht, übrig bleibt nur eine kleine Übersicht (ca. 3 MB).",
+        "werden danach gelöscht, übrig bleibt nur eine kleine Übersicht (ca. 5 MB).",
         "Now the map is read once. This takes a few minutes. The unpacked data is deleted afterwards; "
-        "only a small summary (about 3 MB) remains."),
+        "only a small summary (about 5 MB) remains."),
     "a6_platz": ('Freier Speicherplatz: {} GB (zeitweise werden bis zu {} GB gebraucht).', 'Free disk space: {} GB (up to {} GB are needed for a while).'),
     "a6_zu_wenig": ("⚠ Zu wenig Platz. Mach etwas Platz frei und versuch es erneut.",
                     "⚠ Not enough space. Free up some space and try again."),
@@ -218,6 +218,10 @@ T = {
         "Rather experience everything from scratch? Then better create a new profile."),
     "a8_laender": (" und {} Länder komplett geschafft", " and fully completed {} countries"),
     "a8_verstanden": ("Verstanden", "Understood"),
+    "uebernehmen": ("Übernehmen", "Apply"),
+    "a8_liest": ("Spielstand wird gelesen …", "Reading the save …"),
+    "a8_trotzdem": ("Verstanden – ich stelle das um und lege den Spielstand danach an",
+                    "Understood – I'll change that and create the save afterwards"),
     "a8_keine": ("Noch kein Spielstand gefunden – du kannst ihn auch später anlegen.",
                  "No save found yet – you can also create it later."),
     "a8_gefunden": ("✓ Spielstand gefunden: {} (Profil {})", "✓ Save found: {} (profile {})"),
@@ -277,6 +281,12 @@ T = {
                                "sein. Mods, die nur das Aussehen der Karte ändern, sind kein Problem.",
                                "Mod active: {}. If it changes cities or roads, results may be incomplete. Mods that "
                                "only change how the map looks are fine."),
+    "w_dlc_unbekannt": ("Neue DLC-Datei seit dem Einlesen der Karte: {}. Ist das ein neuer Karten-DLC, kennt "
+                        "Completionist dessen Straßen noch nicht; schau nach einem Update von Completionist. "
+                        "Lackierungen und Zubehör sind kein Problem.",
+                        "New DLC file since the map was read: {}. If it's a new map DLC, Completionist doesn't "
+                        "know its roads yet; look for a Completionist update. Paint jobs and accessories are "
+                        "fine."),
     "w_mods": ("Mods aktiv ({}). Das ist meist kein Problem.", "Mods active ({}). Usually not a problem."),
     "w_binaer": ("Der Spielstand ist im Binärformat gespeichert, das kann Completionist nicht lesen. So stellst du "
                  "um: Spiel beenden → „Dokumente\\Euro Truck Simulator 2\\config.cfg“ mit dem Editor öffnen → die "
@@ -285,6 +295,15 @@ T = {
                  "“Documents\\Euro Truck Simulator 2\\config.cfg” in a text editor → set the line  uset "
                  "g_save_format  to  \"2\"  → save → save once again in the game."),
     "w_lesen": ("Spielstand konnte nicht gelesen werden: {}", "Couldn't read the save: {}"),
+    "w_schreiben": ("Spielstand konnte nicht geschrieben werden (vielleicht kurz von einem anderen Programm "
+                    "gesperrt). Nichts wurde verändert. Beim nächsten Speichern versucht Completionist es erneut. "
+                    "({})",
+                    "Couldn't write the save (maybe briefly locked by another program). Nothing was changed. "
+                    "Completionist tries again the next time you save. ({})"),
+    "w_unvollstaendig": ("Der Spielstand sieht unvollständig aus und wurde nicht verändert. Speichere im Spiel "
+                         "noch einmal; bleibt die Meldung, melde es bitte über „Melden“.",
+                         "The save looks incomplete and was not changed. Save again in the game; if this message "
+                         "stays, please report it via “Report”."),
     "index_veraltet": ("Neue Version: Die Karte wird einmal neu eingelesen. Das dauert ein paar Minuten, danach "
                        "geht es von selbst weiter.",
                        "New version: the map is read once more. This takes a few minutes, then it carries on by "
@@ -351,6 +370,8 @@ T = {
     "neu_titel": ("Was ist neu", "What's new"),
     "neu_seit": ("Seit deiner letzten Version hat sich das geändert:", "Here's what changed since your last version:"),
     "neu_alle": ("Alle Versionen im Überblick:", "All versions at a glance:"),
+    "u_platz_weg": ("Der Speicherplatz „{}“ existiert nicht mehr. Es wurde nichts zurückgeholt.",
+                    "The save slot “{}” no longer exists. Nothing was restored."),
     "u_ok": ("Zurückgeholt. Geh im Spiel ins Hauptmenü, ohne zu speichern, und lade „{}“.", "Restored. Go to the main menu in the game without saving, and load “{}”."),
     "u_pause": ('Beim nächsten Speichern deckt Completionist wieder auf, was die Regeln erlauben. Jetzt pausieren?', 'On the next save Completionist reveals again what the rules allow. Pause now?'),
     "heute": ("Heute", "Today"), "gestern": ("Gestern", "Yesterday"),
@@ -361,7 +382,7 @@ T = {
     "f_staedte": ("Städte", "Cities"), "f_trophaeen": ("Trophäen", "Trophies"), "f_videos": ("Videos", "Videos"),
     "f_frage": ("Fragezeichen", "Question marks"), "f_versteckt": ("Versteckte Straßen", "Hidden roads"),
     "f_versteckt_stadt": ("bei {}: {}", "near {}: {}"),
-    "f_album": ("Fotoalbum nicht gefunden", "Photo album not found"),
+    "f_album": ("Fotoalbum nicht gefunden oder nicht lesbar", "Photo album not found or not readable"),
     "f_unbekannt": ("Trophäen dieses Landes unbekannt", "Trophies of this country unknown"),
     "aktualisieren": ("Aktualisieren", "Refresh"),
 
@@ -410,7 +431,7 @@ T = {
                         "Show the “♥ Support” button at the top (it always stays in “?”)"),
     "e_ton": ("Ton bei neuen Städten und kompletten Ländern", "Sound for new cities and completed countries"),
     "e_autostart": ("Mit Windows starten", "Start with Windows"),
-    "e_updates": ("Beim Start nach Updates suchen", "Check for updates at start"),
+    "e_updates": ("Nach Updates suchen (beim Start und einmal am Tag)", "Check for updates (at start and once a day)"),
     "e_farben": ("Farben der Kategorien", "Category colours"),
     "e_farben_zurueck": ("Standardfarben", "Default colours"),
     "e_spiel": ("Spiel und Spielstände", "Game and saves"),
@@ -429,6 +450,12 @@ T = {
     "upd_da": ("Version {} ist da", "Version {} is available"),
     "upd_spaeter": ("Später", "Later"),
     "upd_jetzt": ("Jetzt aktualisieren", "Update now"),
+    "upd_veraltet": ("Version {} hat bekannte Fehler und verändert deshalb keine Spielstände mehr. Bitte auf "
+                     "mindestens {} aktualisieren. Ansehen, Rückgängig und Sicherungen funktionieren weiter.",
+                     "Version {} has known bugs and therefore no longer changes saves. Please update to at least "
+                     "{}. Viewing, undo and backups still work."),
+    "w_veraltet": ("Nicht aufgedeckt: Diese Version ist zu alt (bekannte Fehler). Bitte aktualisieren.",
+                   "Not revealed: this version is too old (known bugs). Please update."),
     "upd_tragbar": ("Du benutzt die ZIP-Fassung ohne Installation. Lade die neue ZIP von der Download-Seite, "
                     "entpacke sie und ersetze damit den alten Ordner. Deine Einstellungen und Sicherungen bleiben, "
                     "sie liegen nicht im Programmordner.",
@@ -461,15 +488,28 @@ T = {
     "m_frage_S": ("Was möchtest du sagen?", "What would you like to say?"),
     "m_spielstand": ("Spielstand mitschicken – hilft sehr bei der Fehlersuche (ca. {} MB)",
                      "Include the save – helps a lot when looking for bugs (approx. {} MB)"),
-    "m_spielstand_i": ("Enthält nur Spieldaten: Karte, Fortschritt und deinen Profilnamen aus ETS2.",
-                       "Only game data: map, progress and your ETS2 profile name."),
+    "m_spielstand_i": ("Der Spielstand wird nicht verändert und enthält u. a. Profil- und Firmennamen, Geld, Fahrer "
+                       "und Fahrzeuge.",
+                       "The save is sent unchanged and contains, among other things, your profile and company "
+                       "name, money, drivers and trucks."),
+    "m_github_oeffentlich": ("Meldungen auf GitHub sind öffentlich. Wenn du den Spielstand mitschickst, kann ihn "
+                             "jeder herunterladen – mit Profil- und Firmennamen.\n\nTrotzdem mit Spielstand auf "
+                             "GitHub melden? Sicherer ist der Weg per E-Mail.",
+                             "Reports on GitHub are public. If you include the save, anyone can download it – "
+                             "including your profile and company name.\n\nReport on GitHub with the save anyway? "
+                             "E-mail is the safer way."),
     "m_bericht_info": ("Completionist legt einen Bericht als ZIP bei: Protokolle der letzten 7 Tage, Einstellungen, "
-                       "Systemangaben und Karten-Diagnose. Dein Windows-Benutzername wird darin unkenntlich gemacht.",
+                       "Systemangaben und Karten-Diagnose. Windows-Benutzer- und Profilnamen werden darin unkenntlich "
+                       "gemacht (nicht im Spielstand).",
                        "Completionist adds a report as a ZIP: logs of the last 7 days, settings, system details and "
-                       "the map diagnosis. Your Windows user name is anonymised."),
+                       "the map diagnosis. Windows user and profile names are anonymised in it (not in the save)."),
     "m_mail": ("Per E-Mail senden", "Send by e-mail"),
+    "m_zu_kurz": ("Bitte etwas genauer beschreiben (mind. 15 Zeichen).", "Please describe it in a bit more detail "
+                  "(at least 15 characters)."),
     "m_github": ("Auf GitHub melden (Konto nötig)", "Report on GitHub (account needed)"),
     "m_github_anhang": ("Bericht: bitte die Datei {} hier hineinziehen.", "Report: please drag the file {} in here."),
+    "m_text_einfuegen": ("(Bitte den Text aus Completionist hier einfügen.)",
+                         "(Please paste the text from Completionist here.)"),
     "m_fertig_titel": ("Fast fertig", "Almost done"),
     "m_fertig_mail": ("Fast fertig! So soll deine Mail aussehen. Öffnet sich kein Mailprogramm, schreib sie einfach "
                       "im Browser:",
@@ -554,8 +594,14 @@ LAENDER = {
     "romania": ("Rumänien", "Romania"), "russia": ("Russland", "Russia"), "serbia": ("Serbien", "Serbia"),
     "slovakia": ("Slowakei", "Slovakia"), "slovenia": ("Slowenien", "Slovenia"), "spain": ("Spanien", "Spain"),
     "sweden": ("Schweden", "Sweden"), "switzerland": ("Schweiz", "Switzerland"), "turkey": ("Türkei", "Turkey"),
-    "uk": ("Großbritannien", "United Kingdom"), "ireland": ("Irland", "Ireland"),
+    "uk": ("Großbritannien", "United Kingdom"),
 }
+
+
+def ist_farbe(v):
+    """True fuer Farben wie '#a1b2c3' (alles andere aus einer von Hand geaenderten Einstellungsdatei wird
+    ignoriert, sonst stuerzt das Zeichnen ab)."""
+    return isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None
 
 
 def sortier_name(name):

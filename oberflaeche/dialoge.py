@@ -73,7 +73,7 @@ class DialogeTeil:
 
     def hilfe(self):
         d = self.dialog(tr("a2_titel"))
-        d.geometry("760x620")
+        d.geometry("%dx%d" % (min(760, d.winfo_screenwidth() - 80), min(620, d.winfo_screenheight() - 120)))
         f = ttk.Frame(d, padding=12)
         f.pack(fill="both", expand=True)
         ttk.Label(f, text=tr("a2_titel"), style="Fett.TLabel").pack(anchor="w", pady=(0, 8))
@@ -134,14 +134,15 @@ class DialogeTeil:
         # Spielstand des gewaehlten Completionist-Platzes und die letzten zwei Sicherungen
         aktuell, sicherungen = None, []
         try:
-            for k, _prof, o, _n in (self.waechter.plaetze_aktuell() if self.waechter else []):
+            # die zuletzt gefundenen Plaetze der Ueberwachung (kein erneutes Durchsuchen im Fenster-Thread)
+            for k, _prof, o, _n in ((self.waechter.plaetze or []) if self.waechter else []):
                 if k == self.platz:
                     aktuell = os.path.join(o, "game.sii")
                     sicherungen = [pf for _z, pf, _m in self.waechter.sich.liste(k)][:2]
         except Exception:
             log.exception("Spielstand fuer Bericht")
         groesse = sum(os.path.getsize(x) for x in [aktuell] + sicherungen if x and os.path.isfile(x))
-        mit_stand = tk.BooleanVar(value=True)
+        mit_stand = tk.BooleanVar(value=False)            # nie vorausgewaehlt: der Spielstand ist persoenlich
         if aktuell:
             ttk.Checkbutton(f, text=tr("m_spielstand", max(1, round(groesse / 1e6))),
                             variable=mit_stand).pack(anchor="w")
@@ -156,20 +157,24 @@ class DialogeTeil:
         k_mail.pack(side="right")
         k_git.pack(side="right", padx=6)
         ttk.Button(knoepfe, text=tr("abbrechen"), command=d.destroy).pack(side="right")
+        zu_kurz = ttk.Label(knoepfe, text=tr("m_zu_kurz"), style="Klein.TLabel")
 
         def text():
             return feld.get("1.0", "end").strip()
 
         def pruefen(*_):
-            zustand = "normal" if len(text()) >= 15 else "disabled"
-            k_mail.configure(state=zustand)
-            k_git.configure(state=zustand)
+            genug = len(text()) >= 15
+            k_mail.configure(state="normal" if genug else "disabled")
+            k_git.configure(state="normal" if genug else "disabled")
+            if genug:
+                zu_kurz.pack_forget()
+            elif not zu_kurz.winfo_ismapped():
+                zu_kurz.pack(side="left")
 
         def art_gewechselt(*_):
             a = art.get()
             art_info.configure(text=tr("m_info_" + a))
             frage.configure(text=tr("m_frage_" + a))
-            mit_stand.set(a == "F")
         art.trace_add("write", art_gewechselt)
         feld.bind("<KeyRelease>", pruefen)
         art_gewechselt()
@@ -177,6 +182,9 @@ class DialogeTeil:
         feld.focus_set()
 
         def senden(weg):
+            if weg == "github" and aktuell and mit_stand.get() and not messagebox.askyesno(
+                    tr("m_github"), tr("m_github_oeffentlich"), icon="warning", default="no", parent=d):
+                return
             kennung = neue_kennung(art.get())
             beschreibung = text()
             try:
@@ -191,10 +199,11 @@ class DialogeTeil:
             d.destroy()
             datei_zeigen(p)
             b = betreff(kennung)
+            anhang = tr("m_github_anhang", os.path.basename(p))
             if weg == "mail":
-                oeffne_url(mail_url(b, beschreibung))
+                oeffne_url(mail_url(b, beschreibung, tr("m_text_einfuegen")))
             else:
-                oeffne_url(issues_url(b, beschreibung + "\n\n" + tr("m_github_anhang", os.path.basename(p))))
+                oeffne_url(issues_url(b, beschreibung + "\n\n" + anhang, tr("m_text_einfuegen") + "\n\n" + anhang))
             self.melden_fertig(weg, kennung, b, beschreibung, os.path.basename(p), warten)
 
         if warten:
