@@ -4,30 +4,41 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
+    # Nur Doku geaendert: kein Bau (gilt nicht fuer Tags, die bauen immer)
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
+# Standard: nur lesen. Schreibrechte bekommt allein der Release-Schritt (nur bei Tag v*).
 permissions:
-  contents: write
-  id-token: write        # Build-Bescheinigung / build attestation
-  attestations: write
+  contents: read
 
 jobs:
   windows:
-    runs-on: windows-latest
+    # feste Windows-Version: ein Wechsel des Images soll den Bau nicht unbemerkt veraendern
+    runs-on: windows-2025
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.pruefsummen.outputs.version }}
+      sha256: ${{ steps.pruefsummen.outputs.sha256 }}
+      sha256_zip: ${{ steps.pruefsummen.outputs.sha256_zip }}
     steps:
-      - uses: actions/checkout@v4
+      # Actions an feste Commits gebunden (Kommentar = Version); ein verschobener Tag aendert so nichts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      - name: Abhaengigkeiten / dependencies
+      - name: Abhaengigkeiten (mit Pruefsummen) / dependencies (hash-checked)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-bau.txt
+          python -m pip install pip==26.3.1
+          python -m pip install --require-hashes --only-binary :all: -r requirements-lock.txt
 
       - name: Logik-Tests auf Windows / logic tests
+        env:
+          COMPLETIONIST_CI: "1"          # im Bau darf kein Test uebersprungen werden
         run: python -m unittest discover -s tests -v
 
       - name: Extractor pruefen (Download und Aufruf) / check extractor
@@ -45,6 +56,9 @@ jobs:
           pyinstaller --onedir --windowed --noupx --name Completionist --icon completionist.ico
           --hidden-import Crypto.Cipher.AES --hidden-import pystray._win32 --hidden-import PIL._tkinter_finder
           completionist.py
+
+      - name: Lizenzhinweise beilegen / add third-party notices
+        run: python bau/lizenzen_sammeln.py dist\Completionist
 
       - name: Selbsttest Programm / self-test program
         shell: pwsh
@@ -96,6 +110,7 @@ jobs:
           Get-Content selbsttest2.txt
           if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Select-String -Path selbsttest2.txt -Pattern "Fassung: installiert" -Quiet)) { Write-Host "Installierte Fassung nicht erkannt"; exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\CTest\THIRD-PARTY-NOTICES.txt")) { Write-Host "Lizenzhinweise fehlen"; exit 1 }
           # Update ueber die vorhandene Installation (zweiter Durchlauf)
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOSTART=1","/DIR=$env:RUNNER_TEMP\CTest" -PassThru
           $null = $p.Handle
@@ -112,20 +127,22 @@ jobs:
           Write-Host "Installation und Deinstallation OK"
 
       - name: Pruefsummen / checksums
+        id: pruefsummen
         shell: pwsh
         run: |
           $name = "Completionist-Setup-$env:VERSION.exe"
           $h = (Get-FileHash "dist\$name" -Algorithm SHA256).Hash.ToLower()
           "$h  $name" | Out-File -Encoding ascii "dist\$name.sha256"
-          "SHA256=$h" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           Write-Host "SHA-256 Setup: $h"
           $zname = "Completionist-$env:VERSION-portable.zip"
           $z = (Get-FileHash "dist\$zname" -Algorithm SHA256).Hash.ToLower()
           "$z  $zname" | Out-File -Encoding ascii "dist\$zname.sha256"
-          "SHA256_ZIP=$z" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           Write-Host "SHA-256 ZIP: $z"
+          "version=$env:VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          "sha256=$h" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          "sha256_zip=$z" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Completionist-Setup
           path: |
@@ -135,31 +152,44 @@ jobs:
             dist/Completionist-*-portable.zip.sha256
             TESTLISTE.md
 
-      - name: Release (nur bei Tag v*) / release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    # nur bei Tag v*: erst die Build-Bescheinigung, dann das Release. Scheitert die Bescheinigung, gibt es
+    # kein Release (die README verspricht sie fuer jede Datei).
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write        # Release anlegen
+      id-token: write        # Build-Bescheinigung / build attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          # eigener Text im Release bleibt, Prüfsummen werden angehängt
+          name: Completionist-Setup
+          path: dist
+
+      - name: Build-Bescheinigung / build attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/dist/Completionist-Setup-*.exe
+            dist/dist/Completionist-*-portable.zip
+
+      - name: Release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          # eigener Text im Release bleibt, Pruefsummen werden angehaengt
           append_body: true
           files: |
-            dist/Completionist-Setup-*.exe
-            dist/Completionist-Setup-*.exe.sha256
-            dist/Completionist-*-portable.zip
-            dist/Completionist-*-portable.zip.sha256
+            dist/dist/Completionist-Setup-*.exe
+            dist/dist/Completionist-Setup-*.exe.sha256
+            dist/dist/Completionist-*-portable.zip
+            dist/dist/Completionist-*-portable.zip.sha256
           body: |
             ---
-            **Setup:** `Completionist-Setup-${{ env.VERSION }}.exe` · SHA-256 `${{ env.SHA256 }}` · [VirusTotal](https://www.virustotal.com/gui/file/${{ env.SHA256 }})
-            **Ohne Installation / no installation:** `Completionist-${{ env.VERSION }}-portable.zip` · SHA-256 `${{ env.SHA256_ZIP }}` · [VirusTotal](https://www.virustotal.com/gui/file/${{ env.SHA256_ZIP }})
+            **Setup:** `Completionist-Setup-${{ needs.windows.outputs.version }}.exe` · SHA-256 `${{ needs.windows.outputs.sha256 }}` · [VirusTotal](https://www.virustotal.com/gui/file/${{ needs.windows.outputs.sha256 }})
+            **Ohne Installation / no installation:** `Completionist-${{ needs.windows.outputs.version }}-portable.zip` · SHA-256 `${{ needs.windows.outputs.sha256_zip }}` · [VirusTotal](https://www.virustotal.com/gui/file/${{ needs.windows.outputs.sha256_zip }})
 
             Prüfen / verify: `Get-FileHash .\<Datei>` · Herkunft / provenance: `gh attestation verify <Datei> -R ${{ github.repository }}`
 
             Änderungen: siehe CHANGELOG.md · Changes: see CHANGELOG.md
-
-      - name: Build-Bescheinigung (nur bei Tag v*) / build attestation (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        continue-on-error: true      # darf das fertige Release nie verhindern
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            dist/Completionist-Setup-*.exe
-            dist/Completionist-*-portable.zip
