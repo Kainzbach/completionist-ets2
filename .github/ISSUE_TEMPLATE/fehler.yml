@@ -7,19 +7,21 @@ body:
       value: |
         Danke fürs Melden! Am meisten hilft die ZIP aus **Melden** (Knopf oben rechts im Programm).
         Sie enthält Protokolle und Einstellungen; Benutzer- und Profilnamen werden darin unkenntlich gemacht.
-        **Issues hier sind öffentlich.** Entferne vor dem Erstellen der ZIP den Haken bei „Spielstand mitschicken“.
+        **Issues hier sind öffentlich.** Schick den Spielstand hier nicht mit (Haken „Spielstand mitschicken“ aus lassen).
         Der Spielstand enthält u. a. deinen Profil- und Firmennamen. Wenn er zur Fehlersuche nötig ist, schicke ihn lieber per Mail.
-        
+        Sicherheitslücken bitte nicht hier, sondern per Mail melden (siehe SECURITY.md).
+
         Thanks for reporting! The ZIP from **Report** (button at the top right of the program) helps most.
         It contains logs and settings; user and profile names are anonymised in them.
-        **Issues here are public.** Untick “Include the save” before creating the ZIP.
+        **Issues here are public.** Don't include your save here (leave “Include the save” unticked).
         The save contains your profile and company name, among other things. If it's needed for troubleshooting, please send it by email instead.
+        Please report security issues by e-mail, not here (see SECURITY.md).
   - type: input
     id: version
     attributes:
       label: Completionist-Version
       description: Einstellungen → Programm / Settings → Program
-      placeholder: "0.2.1"
+      placeholder: "0.3.0"
   - type: input
     id: spielversion
     attributes:
@@ -40,5 +42,5 @@ body:
   - type: textarea
     id: anhang
     attributes:
-      label: ZIP aus „Problem melden“ und Bildschirmfotos / ZIP from "Report a problem" and screenshots
+      label: ZIP aus „Melden“ und Bildschirmfotos / ZIP from "Report" and screenshots
       description: Einfach hier hineinziehen / just drag them in here
