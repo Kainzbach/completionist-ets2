@@ -60,6 +60,9 @@ jobs:
       - name: Lizenzhinweise beilegen / add third-party notices
         run: python bau/lizenzen_sammeln.py dist\Completionist
 
+      - name: READMEs beilegen / add READMEs
+        run: python bau/readme_absolut.py dist\Completionist
+
       - name: Selbsttest Programm / self-test program
         shell: pwsh
         run: |
@@ -111,6 +114,9 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Select-String -Path selbsttest2.txt -Pattern "Fassung: installiert" -Quiet)) { Write-Host "Installierte Fassung nicht erkannt"; exit 1 }
           if (-not (Test-Path "$env:RUNNER_TEMP\CTest\THIRD-PARTY-NOTICES.txt")) { Write-Host "Lizenzhinweise fehlen"; exit 1 }
+          foreach ($r in "README.md", "README.de.md") {
+            if (-not (Select-String -Path "$env:RUNNER_TEMP\CTest\$r" -Pattern "github.com/Kainzbach/completionist-ets2/blob/main/docs" -Quiet)) { Write-Host "$r fehlt oder hat relative Links"; exit 1 }
+          }
           # Update ueber die vorhandene Installation (zweiter Durchlauf)
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOSTART=1","/DIR=$env:RUNNER_TEMP\CTest" -PassThru
           $null = $p.Handle
@@ -145,6 +151,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Completionist-Setup
+          retention-days: 5             # nur Zwischenergebnis; Releases haben eigene Dateien
           path: |
             dist/Completionist-Setup-*.exe
             dist/Completionist-Setup-*.exe.sha256
