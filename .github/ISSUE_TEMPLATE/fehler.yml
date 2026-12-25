@@ -21,7 +21,7 @@ body:
     attributes:
       label: Completionist-Version
       description: Einstellungen → Programm / Settings → Program
-      placeholder: "0.3.0"
+      placeholder: "0.3.2"
   - type: input
     id: spielversion
     attributes:
