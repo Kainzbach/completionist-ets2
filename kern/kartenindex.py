@@ -7,7 +7,8 @@ import logging, collections, gzip, math, os, pickle, re, time
 from system.pfade import atomar_schreiben
 from spiel.defs import AGENTUR_PREFABS, HAENDLER_PREFABS, lies_defs_voll, lies_lokal
 from spiel.dlc import WACHE, quelle_dlc
-from spiel.karte import ENTDECKBARE_TYPEN, TYP_CUTSCENE, TYP_FIRMA, finde_versteckte_prefabs, lies_karte_land, name_zu_token, objekt_in_boxen
+from spiel.karte import (ENTDECKBARE_TYPEN, TYP_CUTSCENE, TYP_FIRMA, beruehrt_box, finde_versteckte_prefabs,
+                         lies_karte_land, name_zu_token)
 
 log = logging.getLogger("completionist")
 
@@ -112,7 +113,7 @@ def baue_index(karte, def_ordner, fortschritt=None, quellen=None, diagnose=None)
     lage.boxen, sichtbar = _stadtflaechen(k, defs)
     lage.stadt_land = defs["staedte"]
     melde(0.78, ("schritt", "uebergaenge"))
-    vp = finde_versteckte_prefabs(k["typen"], k["pos"], k["versteckt"], True)
+    vp = finde_versteckte_prefabs(k["typen"], k["pos"], k["versteckt"])
     melde(0.85, ("schritt", "staedte"))
     staedte = _staedte_zuordnen(k, lage, vp, anf)
     _firmen_zuordnen(k, defs, staedte, vp)
@@ -141,7 +142,7 @@ def baue_index(karte, def_ordner, fortschritt=None, quellen=None, diagnose=None)
             "staedte": {s: sorted(v) for s, v in staedte.items()},
             "laender": land_daten, "ohne_flaeche": sorted(s for s in stadt_land if s not in boxen),
             "nicht_besuchbar": sorted(set(boxen) - sichtbar),
-            "anzahl_objekte": len(k["typen"]), "fehler_dateien": k.get("fehler", 0)}
+            "anzahl_objekte": len(k["typen"])}
 
 
 def _definitionen(def_ordner):
@@ -216,7 +217,7 @@ def _staedte_zuordnen(k, lage, vp, anf):
             if o in staedte[s]:
                 continue
             if hb[0] <= b[2] and hb[2] >= b[0] and hb[1] <= b[3] and hb[3] >= b[1] and \
-                    objekt_in_boxen(ps, lage.mitte(o), [b], "beruehrt"):
+                    beruehrt_box(ps, b):
                 staedte[s].add(o)
                 if o not in anf.req:
                     anf.merken(o)
@@ -299,16 +300,15 @@ def _laender(k, defs, lage, relevant, land_von, sichtbar, einzelstuecke):
                 video_schluessel[o] = sch
             video_stadt[o] = lage.naechste_stadt(lage.mitte(o), land)
         vs = [o for o in alle if o in versteckt and o not in einzelstuecke]
-        ohne = [o for o in alle if o in einzelstuecke]
-        if ohne:
-            log.info("%s: %d versteckte Einzelstuecke ohne Anschluss zaehlen nicht", land, len(ohne))
+        n_ohne = sum(1 for o in alle if o in einzelstuecke)
+        if n_ohne:
+            log.info("%s: %d versteckte Einzelstuecke ohne Anschluss zaehlen nicht", land, n_ohne)
         land_daten[land] = {
             "saum": sorted(_grenzsaum(alle, nachbarn, land_von, lid)),
             "verdacht": sorted(o for o, ls in verdacht_land.items() if lid in ls),
             "id": lid, "staedte": ls, "trophaeen": defs["gruppen"].get(land), "videos": videos,
             "video_stadt": video_stadt, "haendler": haendler, "agenturen": agenturen, "versteckt": vs,
             "versteckt_stadt": {o: lage.naechste_stadt(lage.mitte(o), land) for o in vs}, "alle": alle,
-            "versteckt_ohne": ohne,
         }
     return land_daten, video_schluessel, video_tag
 
@@ -521,7 +521,6 @@ def sicht(index, aktiv):
             "haendler": sorted({s for s, o in ld["haendler"] if ok(o)}),
             "agenturen": sorted({s for s, o in ld["agenturen"] if ok(o)}),
             "versteckt": [o for o in ld["versteckt"] if ok(o)], "versteckt_stadt": ld["versteckt_stadt"],
-            "versteckt_ohne": [o for o in ld.get("versteckt_ohne", []) if ok(o)],
             "alle": alle, "saum": [o for o in ld.get("saum", []) if ok_s(o)],
             "verdacht": [o for o in ld.get("verdacht", []) if ok_s(o)],
         }

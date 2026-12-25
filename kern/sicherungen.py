@@ -29,11 +29,13 @@ class Sicherungen:
         stempel = time.strftime("%Y%m%d-%H%M%S")
         # gleiche Sekunde: fortlaufend nummerieren, immer hoeher als die vorhandenen (nie eine Luecke fuellen,
         # sonst waere die neue Sicherung die "aelteste" und wuerde gleich wieder geloescht)
-        schon = [_reihenfolge(("", f, None))[2] for f in os.listdir(d)
+        schon = [_reihenfolge(("", f, None))[-1] for f in os.listdir(d)
                  if f.endswith(".sii") and (f == stempel + ".sii" or f.startswith(stempel + "-"))]
         ziel = os.path.join(d, stempel + (".sii" if not schon else "-%d.sii" % (max(schon) + 1)))
         shutil.copy2(game_sii, ziel)
-        meta = {"zeit": time.strftime("%Y-%m-%d %H:%M:%S"), **beschreibung}
+        # laufende Nummer: bestimmt die Reihenfolge, auch wenn die Uhr zurueckspringt (Ende der Sommerzeit)
+        lauf = max([_lauf(e[2]) or 0 for e in alle] + [0]) + 1
+        meta = {"zeit": time.strftime("%Y-%m-%d %H:%M:%S"), **beschreibung, "lauf": lauf}
         if not alle:
             meta["erste"] = True                   # der Stand vor der ersten Aenderung: wird nie geloescht
         json_schreiben(ziel[:-4] + ".json", meta, ensure_ascii=False)
@@ -69,11 +71,20 @@ class Sicherungen:
         return sorted(erg, key=_reihenfolge, reverse=True)
 
 
+def _lauf(meta):
+    """Laufende Nummer einer Sicherung (ab 0.3.1), sonst None."""
+    lauf = meta.get("lauf") if isinstance(meta, dict) else None
+    return lauf if isinstance(lauf, int) and not isinstance(lauf, bool) else None
+
+
 def _reihenfolge(eintrag):
-    """Neueste zuerst. Mehrere Sicherungen in derselben Sekunde heissen 20261208-190500.sii, …-1.sii, …-2.sii:
-    die Nummer zaehlt als Zahl (sonst stuende …-10 vor …-2 und die erste vor allen)."""
-    zeit, pfad, _ = eintrag
+    """Neueste zuerst. Massgeblich ist die laufende Nummer; die Uhrzeit kann zurueckspringen (Ende der Sommerzeit,
+    Zeitabgleich). Aeltere Sicherungen ohne Nummer liegen immer unter den nummerierten und werden nach Zeit
+    sortiert. Mehrere Sicherungen in derselben Sekunde heissen 20261208-190500.sii, …-1.sii, …-2.sii: die Nummer
+    zaehlt als Zahl (sonst stuende …-10 vor …-2 und die erste vor allen)."""
+    zeit, pfad, meta = eintrag
     name = os.path.basename(pfad)[:-4]
     teile = name.split("-")
     nr = int(teile[2]) if len(teile) > 2 and teile[2].isdigit() else 0
-    return (zeit, "-".join(teile[:2]), nr)
+    lauf = _lauf(meta)
+    return (lauf is not None, lauf or 0, zeit, "-".join(teile[:2]), nr)

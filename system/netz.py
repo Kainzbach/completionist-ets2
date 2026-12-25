@@ -12,8 +12,10 @@ from system.version import APP, VERSION
 ERLAUBTE_HOSTS = ("api.github.com", "github.com")
 ERLAUBTE_DOMAIN = ".githubusercontent.com"
 
-# Obergrenze je Abruf (das Installationsprogramm hat etwa 15 MB, der Extractor wenige MB)
-GROESSE_MAX = 200 * 1024 * 1024
+# Obergrenzen je Zweck (das Installationsprogramm hat etwa 15 MB, der Extractor etwa 37 MB)
+MAX_TEXT = 64 * 1024                      # Pruefsummen-Datei
+MAX_JSON = 10 * 1024 * 1024               # Antworten der GitHub-Schnittstelle
+MAX_PROGRAMM = 120 * 1024 * 1024          # Setup, Extractor
 
 
 def adresse_erlaubt(url):
@@ -22,16 +24,23 @@ def adresse_erlaubt(url):
     return u.scheme == "https" and (host in ERLAUBTE_HOSTS or host.endswith(ERLAUBTE_DOMAIN))
 
 
-def _hole(url, timeout=60, accept=None, max_bytes=GROESSE_MAX):
+class _NurErlaubteUmleitungen(urllib.request.HTTPRedirectHandler):
+    """Prueft jede Weiterleitung, bevor sie aufgerufen wird (GitHub leitet Downloads auf eigene Server um)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not adresse_erlaubt(newurl):
+            raise RuntimeError("Unerwartete Weiterleitung: %s" % newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _hole(url, max_bytes, timeout=60, accept=None):
     if not adresse_erlaubt(url):
         raise RuntimeError("Unerwartete Download-Adresse: %s" % url)
     h = {"User-Agent": "%s/%s" % (APP, VERSION)}
     if accept:
         h["Accept"] = accept
-    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
-        # GitHub leitet Downloads auf einen eigenen Server um: auch das Ziel muss erlaubt sein
-        if not adresse_erlaubt(r.geturl()):
-            raise RuntimeError("Unerwartete Weiterleitung: %s" % r.geturl())
+    oeffner = urllib.request.build_opener(_NurErlaubteUmleitungen)
+    with oeffner.open(urllib.request.Request(url, headers=h), timeout=timeout) as r:
         daten = r.read(max_bytes + 1)
     if len(daten) > max_bytes:
         raise RuntimeError("Download groesser als erwartet, abgebrochen.")

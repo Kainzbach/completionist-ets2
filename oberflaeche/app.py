@@ -42,6 +42,8 @@ def platz_sortierung(platz):
 class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, EinstellungenTeil, DialogeTeil):
     """Hauptprogramm: Fenster, Taskleiste, Ereignisse, Überwachung im Hintergrund."""
 
+    LOESCHEN_WARTEN = 60                  # Sekunden, die „Alles löschen“ auf einen laufenden Durchlauf wartet
+
     def __init__(self, root, argv=()):
         self.root = root
         self.argv = list(argv)
@@ -54,6 +56,8 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
             self.e["modus"] = "dunkel" if aussehen.windows_dunkel() else "hell"
         self.q = queue.Queue()
         self.sperre = threading.Lock()
+        self.lauf_sperre = threading.Lock()      # gehalten, solange ein Durchlauf der Ueberwachung laeuft
+        self.loeschen_laeuft = False
         self.stop = threading.Event()
         self.index = None
         self.waechter = None
@@ -380,14 +384,15 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
 
     def _schleife(self):
         while not self.stop.is_set():
-            if not self.pausiert and not self.einlesen_laeuft and self.waechter:
-                try:
-                    for e in self.waechter.schritt(self.sperre):
-                        self.q.put(e)
-                except Exception as f:            # z. B. Profilordner nicht lesbar; einzelne Plaetze faengt schritt
-                    log.exception("Ueberwachung")
-                    self.q.put({"typ": "fehler", "art": "lesen", "platz": self.platz or "", "name": "",
-                                "text": str(f)})
+            with self.lauf_sperre:                # "Alles loeschen" wartet hierauf
+                if not self.pausiert and not self.einlesen_laeuft and not self.loeschen_laeuft and self.waechter:
+                    try:
+                        for e in self.waechter.schritt(self.sperre):
+                            self.q.put(e)
+                    except Exception as f:        # z. B. Profilordner nicht lesbar; einzelne Plaetze faengt schritt
+                        log.exception("Ueberwachung")
+                        self.q.put({"typ": "fehler", "art": "lesen", "platz": self.platz or "", "name": "",
+                                    "text": str(f)})
             self.stop.wait(3)
 
     def regeln_geaendert(self):
@@ -593,53 +598,104 @@ class App(AssistentTeil, UebersichtTeil, VerlaufTeil, FehltTeil, ProtokollTeil, 
         if self.da("kein_platz") and automatisch:
             self.kein_platz.configure(text=tr(text_key), foreground=self.p.fehler)
 
-        def fs(anteil, info):
-            if not self.fortschritt_gedrosselt(anteil):
-                return
+        def ui(anteil, info):
+            self.einlesen_anteil = anteil
+            self.status_anzeige()
+            if self.da("neu_balken"):
+                self.neu_balken["value"] = int(anteil * 1000)
+                self.neu_status.configure(text=self._fortschritt_text(info))
+            if automatisch and self.da("kein_platz"):
+                self.kein_platz.configure(text="%s  (%d %%)" % (tr(text_key), int(anteil * 100)),
+                                          foreground=self.p.fehler)
 
-            def ui():
-                self.einlesen_anteil = anteil
-                self.status_anzeige()
-                if self.da("neu_balken"):
-                    self.neu_balken["value"] = int(anteil * 1000)
-                    self.neu_status.configure(text=self._fortschritt_text(info))
-                if automatisch and self.da("kein_platz"):
-                    self.kein_platz.configure(text="%s  (%d %%)" % (tr(text_key), int(anteil * 100)),
-                                              foreground=self.p.fehler)
-            self.q.put({"typ": "ui", "f": ui})
+        def ok():
+            self.waechter_starten()
+            self.hauptfenster()
+
+        def schlecht(m):
+            self.einlesen_fehlgeschlagen(m)
+            if self.da("neu_status"):
+                self.neu_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
+        self.einlesen_starten(exe, ui, ok, schlecht)
+
+    def einlesen_starten(self, exe, fortschritt, ok, schlecht):
+        """Karte im Hintergrund einlesen (Assistent und Einstellungen). Im Fenster laufen dann fortschritt(anteil,
+        info) und am Ende ok() oder schlecht(Meldung); die neue Kartenuebersicht ist bei ok() schon uebernommen."""
+        self.einlesen_laeuft = True
+
+        def fs(anteil, info):
+            if self.fortschritt_gedrosselt(anteil):
+                self.q.put({"typ": "ui", "f": lambda: fortschritt(anteil, info)})
+
+        def fertig(idx):
+            self.index = idx
+            sicht_cache_leeren()
+            self.fehlt_cache.clear()
+            if self.waechter:
+                self.waechter.index = idx
+                self.waechter.alles_neu_pruefen()
+            self.einlesen_laeuft = False
+            self.status_anzeige()
+            ok()
+
+        def gescheitert(meldung):
+            self.einlesen_laeuft = False
+            self.status_anzeige()
+            schlecht(meldung)
 
         def arbeit():
             try:
                 idx = einrichten(self.e["spielordner"], fs, exe)
-
-                def ok():
-                    self.index = idx
-                    sicht_cache_leeren()
-                    self.einlesen_laeuft = False
-                    self.waechter_starten()
-                    self.regeln_geaendert()
-                    self.hauptfenster()
-                self.q.put({"typ": "ui", "f": ok})
+                self.q.put({"typ": "ui", "f": lambda: fertig(idx)})
             except Exception as fehler:
-                log.exception("Neu einlesen")
+                log.exception("Karte einlesen")
                 m = fehler_text(fehler)
-
-                def schlecht():
-                    self.einlesen_laeuft = False
-                    self.status_anzeige()
-                    self.einlesen_fehlgeschlagen(m)
-                    if self.da("neu_status"):
-                        self.neu_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
-                self.q.put({"typ": "ui", "f": schlecht})
+                self.q.put({"typ": "ui", "f": lambda: gescheitert(m)})
         threading.Thread(target=arbeit, daemon=True).start()
 
     def alles_loeschen(self):
+        if self.loeschen_laeuft:
+            return
         was = self.loeschen_ablauf()
         if not was:
             return
+        # Die Ueberwachung darf danach nichts mehr anlegen: keinen neuen Durchlauf beginnen und auf einen
+        # laufenden warten. Gewartet wird im Hintergrund, damit das Fenster reagiert.
+        self.loeschen_laeuft = True
+        ergebnis = {}
+
+        def warten():
+            frei = self.lauf_sperre.acquire(timeout=self.LOESCHEN_WARTEN)
+            if frei:
+                self.lauf_sperre.release()        # neue Durchlaeufe verhindert loeschen_laeuft
+            ergebnis["frei"] = frei
+
+        t = threading.Thread(target=warten, daemon=True)
+        t.start()
+        try:
+            self.root.configure(cursor="watch")
+        except tk.TclError:
+            pass
+
+        def pruefen():
+            if t.is_alive():
+                self.root.after(200, pruefen)
+                return
+            try:
+                self.root.configure(cursor="")
+            except tk.TclError:
+                pass
+            if not ergebnis.get("frei"):          # Zeit abgelaufen: abbrechen statt trotzdem loeschen
+                self.loeschen_laeuft = False
+                log.warning("Alles loeschen abgebrochen: Ueberwachung nach 60 s noch beschaeftigt")
+                messagebox.showerror(tr("fehler"), tr("l_beschaeftigt"), parent=self.root)
+                return
+            self._alles_loeschen_ausfuehren(was)
+
+        pruefen()
+
+    def _alles_loeschen_ausfuehren(self, was):
         self.stop.set()
-        if self.thread:
-            self.thread.join(timeout=60)      # die Ueberwachung darf danach nichts mehr anlegen
         log.info("Alles loeschen (%s)", was)
         alles_loeschen()
         if was == "alles":

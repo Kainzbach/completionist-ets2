@@ -194,7 +194,8 @@ kurz, worum es geht. Completionist erstellt dazu eine ZIP mit Protokollen der le
 Systemangaben und Karten-Diagnose. Windows-Benutzer- und Profilnamen werden darin unkenntlich gemacht.
 
 Den **Spielstand** kannst du zusätzlich mitschicken, das hilft sehr bei der Fehlersuche. Das Häkchen ist nie
-vorausgewählt: Der Spielstand wird unverändert beigelegt und enthält u. a. Profil- und Firmennamen.
+vorausgewählt: Der Spielstand wird zusammen mit seinen **zwei letzten Sicherungen** unverändert beigelegt und enthält
+u. a. Profil- und Firmennamen.
 
 - **Per E-Mail** an **completionist@kainzbach.com**, ohne Konto. Das Programm füllt Betreff und Text vor und zeigt
   alles zum Kopieren an; die ZIP hängst du an.

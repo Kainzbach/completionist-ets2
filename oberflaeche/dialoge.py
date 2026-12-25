@@ -146,7 +146,8 @@ class DialogeTeil:
         if aktuell:
             ttk.Checkbutton(f, text=tr("m_spielstand", max(1, round(groesse / 1e6))),
                             variable=mit_stand).pack(anchor="w")
-            ttk.Label(f, text=tr("m_spielstand_i"), style="Klein.TLabel").pack(anchor="w", padx=(24, 0))
+            ttk.Label(f, text=tr("m_spielstand_i"), style="Klein.TLabel", wraplength=536,
+                      justify="left").pack(anchor="w", padx=(24, 0))
         ttk.Label(f, text=tr("m_bericht_info"), style="Klein.TLabel", wraplength=560,
                   justify="left").pack(anchor="w", pady=(8, 0))
 

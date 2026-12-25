@@ -5,6 +5,22 @@ Hake ab, was klappt. Bei Problemen: Uhrzeit notieren und am Ende **Melden** benu
 **Sicherheit vorher:** nur ein Testprofil oder eine Kopie benutzen · Steam Cloud für das Profil aus ·
 Spielordner (Steam, 227300) wird nie angefasst.
 
+## 0.3.2 – zuerst prüfen
+- [ ] **Tabelle:** sieht aus wie vorher; Klick auf jede Überschrift sortiert (▲/▼), auch mit Tab und Enter
+- [ ] **Tabelle:** Flaggen an und aus, Hell und Dunkel, Fenster schmal (Leiste unten) und breit, Mausrad scrollt
+- [ ] **Fenster:** verschieben und Größe ändern ruckelt weniger; nach dem Speichern friert nichts ein
+- [ ] **Karte neu einlesen:** klappt mit dem vorhandenen Extractor, „Prüfe weitere DLCs (…)“ zählt hoch
+- [ ] **Einrichtung neu starten** bis zum Ende: danach stimmen Übersicht und „Was fehlt“
+- [ ] **Rückgängig** und danach speichern: die Mod-Hinweise kommen nicht noch einmal
+
+## 0.3.1 – zuerst prüfen
+- [ ] **Update von 0.3.0:** „Jetzt aktualisieren“ → 0.3.1 startet von selbst, „Was ist neu“ zeigt 0.3.1
+- [ ] **Sicherungen:** einmal speichern → im Verlauf steht die neue Sicherung oben (Reihenfolge stimmt)
+- [ ] **Programmordner:** `README.md` und `README.de.md` liegen bei, die Links öffnen GitHub
+- [ ] **Alles löschen** (nur im Test-Windows-Konto oder mit ZIP-Fassung): Fenster bleibt bedienbar, danach Abschied
+- [ ] **Karte neu einlesen:** klappt wie vorher; kein Hinweis „Kartendaten, die Completionist nicht kennt“, solange
+      kein neues Land installiert ist (sonst bitte melden, welche DLC-Datei genannt wird)
+
 ## 0.3.0 – zuerst prüfen
 - [ ] **Update von 0.2.1:** in 0.2.1 „Jetzt aktualisieren“ → 0.3.0 startet von selbst, Einstellungen da, „Was ist neu“ zeigt 0.3.0
 - [ ] **Update-Weg von 0.3.0 aus (wichtig, Startweg geändert):** Prüf-Build (siehe H) mit höherer

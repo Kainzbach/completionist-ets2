@@ -96,11 +96,10 @@ def mitwachsen(label, **pack):
 
 
 class Rollrahmen(ttk.Frame):
-    """Rahmen mit Bildlaufleiste (senkrecht, auf Wunsch auch waagrecht)."""
+    """Rahmen mit senkrechter Bildlaufleiste."""
 
-    def __init__(self, eltern, quer=False, hintergrund=None, **kw):
+    def __init__(self, eltern, hintergrund=None, **kw):
         super().__init__(eltern, **kw)
-        self.quer = quer
         self.c = tk.Canvas(self, highlightthickness=0, borderwidth=0)
         if hintergrund:
             self.c.configure(background=hintergrund)
@@ -108,10 +107,6 @@ class Rollrahmen(ttk.Frame):
         self.innen = tk.Frame(self.c, background=hintergrund) if hintergrund else ttk.Frame(self.c)
         self.fenster = self.c.create_window((0, 0), window=self.innen, anchor="nw")
         self.c.configure(yscrollcommand=self.sb.set)
-        if quer:
-            self.sbq = ttk.Scrollbar(self, orient="horizontal", command=self.c.xview)
-            self.c.configure(xscrollcommand=self.sbq.set)
-            self.sbq.pack(side="bottom", fill="x")
         self.sb.pack(side="right", fill="y")
         self.c.pack(side="left", fill="both", expand=True)
         self.innen.bind("<Configure>", self._groesse)
@@ -130,10 +125,7 @@ class Rollrahmen(ttk.Frame):
             self.c.unbind_all(r)
 
     def _groesse(self, _=None):
-        breite = self.c.winfo_width()
-        if self.quer:
-            breite = max(breite, self.innen.winfo_reqwidth())
-        self.c.itemconfigure(self.fenster, width=breite)
+        self.c.itemconfigure(self.fenster, width=self.c.winfo_width())
         self.c.configure(scrollregion=self.c.bbox("all"))
 
     def _rad(self, e):
@@ -141,6 +133,40 @@ class Rollrahmen(ttk.Frame):
             self.c.yview_scroll(-1 if e.num == 4 else 1, "units")
         else:
             self.c.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
+
+
+class Zeichentabelle(Rollrahmen):
+    """Bildlaufrahmen, dessen Inhalt direkt auf die Zeichenflaeche self.c gemalt wird. Elemente mit der Marke
+    "breit" reichen ueber die ganze Breite, solche mit "rechts" ruecken mit, wenn das Fenster breiter wird."""
+
+    def __init__(self, eltern, hintergrund=None, **kw):
+        super().__init__(eltern, hintergrund, **kw)
+        self.c.delete(self.fenster)
+        self.innen.destroy()
+        self.sbq = ttk.Scrollbar(self, orient="horizontal", command=self.c.xview)
+        self.c.configure(xscrollcommand=self.sbq.set)
+        self.sbq.pack(side="bottom", fill="x", before=self.sb)
+        self.breite = self.hoehe = self.extra = 0
+
+    def leeren(self):
+        self.c.delete("all")
+        for w in self.c.winfo_children():
+            w.destroy()
+
+    def fertig(self, breite, hoehe):
+        """Nach dem Malen: Grundbreite und Hoehe merken und an das Fenster anpassen."""
+        self.breite, self.hoehe, self.extra = breite, hoehe, 0
+        self._groesse()
+
+    def _groesse(self, _=None):
+        extra = max(0, self.c.winfo_width() - 1 - self.breite) if self.breite else 0
+        if extra != self.extra:
+            self.c.move("rechts", extra - self.extra, 0)
+            for o in self.c.find_withtag("breit"):
+                x0, y0, _x1, y1 = self.c.coords(o)
+                self.c.coords(o, x0, y0, self.breite + extra, y1)
+            self.extra = extra
+        self.c.configure(scrollregion=(0, 0, self.breite + extra + 1, self.hoehe + 1))
 
 
 def fehler_text(fehler):

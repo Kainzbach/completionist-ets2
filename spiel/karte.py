@@ -114,8 +114,8 @@ def sektor_ist_leer(d):
     return len(d) >= 20 and struct.unpack_from("<I", d, 16)[0] == 0
 
 
-def finde_versteckte_prefabs(typen, pos, versteckt, streng=False):
-    """Kreuzungen/Abzweige, an denen nur versteckte Strassen haengen, gelten auch als versteckt."""
+def finde_versteckte_prefabs(typen, pos, versteckt):
+    """Kreuzungen/Abzweige, an denen ueberwiegend versteckte Strassen haengen, gelten auch als versteckt."""
     zelle = 8.0
     raster = collections.defaultdict(list)
     for o, t in typen.items():
@@ -137,10 +137,9 @@ def finde_versteckte_prefabs(typen, pos, versteckt, streng=False):
                         if any(abs(a - x) < 4 and abs(c - z) < 4 and (a - x) ** 2 + (c - z) ** 2 < 16 for (a, c) in pos[r]):
                             nach.add(r)
         h = sum(1 for r in nach if r in versteckt)
-        # versteckt, wenn mehr versteckte als normale Strassen daran haengen
+        # versteckt, wenn mindestens so viele versteckte wie normale Strassen daran haengen
         # (Kreuzung mitten im Feldweg); Kreuzungen auf normalen Strassen bleiben sichtbar
-        # streng: auch bei Gleichstand (gleich viele versteckte wie normale Strassen) versteckt
-        if nach and (h >= len(nach) - h if streng else h > len(nach) - h):
+        if nach and h >= len(nach) - h:
             ergebnis.add(o)
     return ergebnis
 
@@ -167,20 +166,11 @@ def strecke_trifft_box(p, q, b):
     return True
 
 
-def objekt_in_boxen(punkte, mitte_xz, boxen, modus):
-    if modus == "mitte":
-        x, z = mitte_xz
-        return any(b[0] <= x <= b[2] and b[1] <= z <= b[3] for b in boxen)
-    # "beruehrt": irgendein Knoten liegt innen, oder die Verbindung zweier Knoten quert die Flaeche
-    for b in boxen:
-        for (x, z) in punkte:
-            if b[0] <= x <= b[2] and b[1] <= z <= b[3]:
-                return True
-        for i in range(len(punkte)):
-            for j in range(i + 1, len(punkte)):
-                if strecke_trifft_box(punkte[i], punkte[j], b):
-                    return True
-    return False
+def beruehrt_box(punkte, b):
+    """Liegt ein Knoten im Rechteck b, oder quert die Verbindung zweier Knoten die Flaeche?"""
+    if any(b[0] <= x <= b[2] and b[1] <= z <= b[3] for x, z in punkte):
+        return True
+    return any(strecke_trifft_box(p, q, b) for i, p in enumerate(punkte) for q in punkte[i + 1:])
 
 
 def _box_passt(d, q, punkte, tol=100.0):

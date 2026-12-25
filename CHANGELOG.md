@@ -1,9 +1,60 @@
 # Änderungen / Changelog
 
+## 0.3.2 – Early Access (2026-12)
+
+- **Fenster stockt nicht mehr:** Die Länder-Tabelle bestand aus über 1000 einzelnen Fensterteilen. Jedes Neuzeichnen
+  (Start, nach dem Speichern, Sortieren, anderer Spielstand) hielt das Fenster an, unter Windows gemessen etwa eine
+  Sekunde. Jetzt wird sie auf eine einzige Zeichenfläche gemalt.
+- **Einrichtung neu starten:** Nach dem Einlesen im Assistenten werden „Was fehlt“ und alle Spielstände sofort neu
+  geprüft. Assistent und Einstellungen benutzen dafür jetzt denselben Ablauf.
+- **Rückgängig:** Schon gezeigte Mod- und DLC-Hinweise kommen danach nicht noch einmal.
+- **Karte einlesen:** Die Prüfung unbekannter DLCs zeigt ihren Fortschritt an.
+- **Start:** Eine beschädigte Datei `instanz.ausweis` verhindert den Start nicht mehr.
+- **Nach dem Speichern:** Der Spielstand wird nur noch einmal statt zweimal ausgewertet.
+- **Sicherheit:** Jede Weiterleitung beim Herunterladen wird geprüft, bevor sie aufgerufen wird. Für jede Art von
+  Download gilt eine eigene Obergrenze. Der heruntergeladene Extractor wird vor jedem Einlesen gegen eine feste
+  Prüfsumme geprüft.
+- Aufgeräumt: nicht benutzter Code entfernt. Bau-Zwischenergebnisse werden nur noch 5 Tage aufgehoben.
+
+*English:* The country table is drawn on a single canvas (it froze the window for about a second on every redraw);
+“Run setup again” refreshes everything right away; hints aren't repeated after “Undo”; progress is shown while
+checking unknown DLCs; a damaged `instanz.ausweis` no longer prevents the start; saves are evaluated once instead of
+twice. Security: every download redirect is checked before it is followed, size limits per kind of download, and the
+downloaded extractor is verified against a fixed checksum before each use. Unused code removed.
+
+## 0.3.1 – Early Access (2026-12)
+
+**Fehlerbehebungen** aus der Prüfung von 0.3.0. Nur Fehler, die Spieler treffen können; kein Umbau.
+
+- **Zwei Completionist gleichzeitig:** Eine Verbindung mit fremden Zeichen (z. B. ein Umlaut) legte die Erkennung
+  des laufenden Programms dauerhaft lahm. Danach liefen zwei Completionist und konnten dieselben Spielstände doppelt
+  bearbeiten. Jetzt wird jede Anfrage einzeln abgefangen.
+- **Sicherungen bei Zeitumstellung:** Sprang die Uhr zurück (Ende der Sommerzeit), wurden Sicherungen falsch sortiert,
+  doppelt angelegt und im schlimmsten Fall die neueren weggeräumt. Die Reihenfolge hängt jetzt an einer laufenden
+  Nummer statt an der Uhrzeit.
+- **Neue Karten-DLCs schon beim Einrichten:** Ein DLC mit Kartendaten, das Completionist nicht kennt (z. B. ein neues
+  Land), wird jetzt auch gemeldet, wenn es beim Einlesen der Karte schon installiert war. Lackierungen und Zubehör
+  haben keine Kartendaten und werden nicht gemeldet.
+- **Entpacken:** Meldet der Extractor beim Einlesen einen Fehler, erscheint ein Hinweis (es können Stadt- oder
+  Trophäennamen fehlen), statt dass er still verschluckt wird.
+- **„Alles löschen“** friert das Fenster nicht mehr bis zu einer Minute ein. Ist Completionist nach einer Minute
+  noch mit einem Spielstand beschäftigt, wird abgebrochen statt trotzdem gelöscht.
+- **Melden:** Der Haken nennt jetzt ehrlich, dass auch die zwei letzten Sicherungen mitgehen.
+- **Programmordner:** Englische und deutsche README liegen bei, mit funktionierenden Links (auch in der ZIP-Fassung).
+- **FAQ Virenscanner:** Zuerst „beim Hersteller als Fehlalarm melden“; eine Ausnahme nur noch als Notlösung, die man
+  danach wieder entfernt.
+
+*English:* Bug fixes from the 0.3.0 review, only issues players can hit. A malformed local connection could disable
+the single-instance check (two Completionist editing the same saves); the clock going back (end of daylight saving
+time) mis-sorted backups; an unknown map DLC already installed during setup is now reported; extractor errors while
+reading the map are shown; “Delete everything” no longer freezes the window and aborts instead of deleting when busy;
+the report checkbox mentions the two backups; both READMEs ship with working links; antivirus FAQ recommends
+reporting the false positive first.
+
 ## 0.3.0 – Early Access (2026-12)
 
-**Robustheit und Datenschutz.** Nach einer gründlichen Prüfung des Codes (auch durch Dritte) wurden alle gefundenen
-Fehler behoben, die Daten kosten oder preisgeben konnten. Getestet mit ETS2 1.62.
+**Robustheit und Datenschutz.** Nach einer gründlichen Prüfung des Codes (auch durch Dritte) wurden alle als schwer
+eingestuften Fehler behoben. Getestet mit ETS2 1.62.
 
 Datenschutz
 - **Melden:** Der Spielstand ist nie mehr vorausgewählt. Wer ihn auf GitHub mitschicken will, wird vorher gewarnt,
@@ -42,7 +93,8 @@ Weitere Fehler
 - Fenster fror ein, wenn man Bedingungen umschaltete, während Completionist wartete; Dateizugriffe in Schritt 8 des
   Assistenten laufen jetzt im Hintergrund.
 - Kaputte oder von Hand geänderte Einstellungen verhindern den Start nicht mehr.
-- Einlesen: Fehler des Extractors werden geprüft, ein übrig gebliebener Temp-Ordner bricht nichts mehr ab, kein
+- Einlesen: Ob die Karte entpackt wurde, wird geprüft (Fehler beim Entpacken von Namen und Definitionen erst ab
+  0.3.1), ein übrig gebliebener Temp-Ordner bricht nichts mehr ab, kein
   unnötiges Bremsen mehr beim Fortschritt.
 - Neue DLC-Dateien seit dem Einlesen der Karte, die Completionist nicht kennt (z. B. ein neuer Karten-DLC), werden
   einmal als Hinweis gemeldet. Hinweise zu Mods kommen nur noch einmal pro Spielstand statt bei jedem Speichern

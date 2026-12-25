@@ -58,7 +58,6 @@ Name: "desktop"; Description: "{cm:Desktop}"; Flags: unchecked
 [Files]
 Source: "dist\Completionist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; Reste einer älteren Version entfernen, damit keine alten Bibliotheken liegen bleiben

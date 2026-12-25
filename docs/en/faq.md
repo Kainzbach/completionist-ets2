@@ -56,9 +56,14 @@ yourself:
 - **Reported:** we submit false positives to the vendors. If your scanner reports something, please tell us via
   **Report**.
 
-Until your scanner clears the file, you can add an **exception for the program file only**:
+**Best:** report the file to your antivirus vendor as a false positive yourself (almost every vendor has a form on
+its website). After checking, they clear the file, for everyone.
+
+**Only as a stopgap** until then: an **exception for the program file only**
 `%LOCALAPPDATA%\Programs\Completionist\Completionist.exe` (or the `Completionist.exe` of the portable version). Don't
-add exceptions for whole folders. `AppData` is hidden, so first enable “View → Show → Hidden items” in Explorer.
+add exceptions for whole folders. `AppData` is hidden, so first enable “View → Show → Hidden items” in Explorer. An
+exception applies to the file path: if the file were replaced later, the scanner would no longer check it. So remove
+the exception once your scanner has cleared the file.
 
 Don't want to trust the .exe at all? Completely fine: you can read the code and run the program from source
 ([CONTRIBUTING.md](../../CONTRIBUTING.md)).

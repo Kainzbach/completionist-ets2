@@ -18,4 +18,6 @@ fehlt = [o for o in ("--partial", "--dest") if o not in hilfe]
 print("Filter (--filter) vorhanden:", extractor.extractor_kann_filter(exe))
 if fehlt:
     sys.exit("Extractor kennt diese Optionen nicht: %s" % ", ".join(fehlt))
+if extractor.finde_extractor() != exe:
+    sys.exit("EXTRACTOR_EXE_SHA256 passt nicht zur geladenen Datei: %s" % extractor.sha256_datei(exe))
 print("OK")

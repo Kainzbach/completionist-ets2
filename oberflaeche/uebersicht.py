@@ -4,12 +4,13 @@
 """Reiter Übersicht: Letzte Prüfung und Länder-Tabelle."""
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk
 
 from kern.kartenindex import name_trophaee, name_video
 from kern.regeln import GARAGE_GROSS, STANDARD_REGELN
 from oberflaeche import aussehen, flaggen
-from oberflaeche.helfer import Rollrahmen, mitwachsen
+from oberflaeche.helfer import Zeichentabelle, mitwachsen
 from texte import texte as tx
 from texte.texte import tr
 
@@ -42,7 +43,7 @@ class UebersichtTeil:
             side="right")
 
         ttk.Label(f, text=tr("tab_laender"), style="Fett.TLabel").pack(anchor="w")
-        self.tabelle = Rollrahmen(f, quer=True, hintergrund=self.p.bg)
+        self.tabelle = Zeichentabelle(f, hintergrund=self.p.bg)
         self.tabelle.pack(fill="both", expand=True, pady=(2, 6))
 
         self.verlauf_offen = False
@@ -114,10 +115,11 @@ class UebersichtTeil:
             z.append(("nichts", tr("k_nichts")))
         for art, inhalt in ev.get("warnungen", []):
             key = {"dlc_fehlt_im_index": "w_dlc", "dlc_unbekannt": "w_dlc_unbekannt", "kartenmod": "w_kartenmod",
-                   "kartenmod_vielleicht": "w_kartenmod_vielleicht", "mods": "w_mods"}.get(art)
+                   "kartenmod_vielleicht": "w_kartenmod_vielleicht", "mods": "w_mods",
+                   "dlc_karte_unbekannt": "w_dlc_karte_unbekannt", "entpack_fehler": "w_entpack_fehler"}.get(art)
             if not key:
                 continue
-            if art in ("kartenmod_vielleicht", "mods", "dlc_unbekannt"):     # nur Hinweis: ruhig, nicht rot
+            if art in ("kartenmod_vielleicht", "mods", "dlc_unbekannt", "dlc_karte_unbekannt"):     # nur Hinweis: ruhig, nicht rot
                 z.append(("klein", "ⓘ " + tr(key, inhalt)))
             else:
                 z.append(("warnung", "⚠ " + tr(key, inhalt)))
@@ -206,121 +208,127 @@ class UebersichtTeil:
         self.speichern(still=True)
         self.tabelle_zeigen()
 
-    def _flaggen_zelle(self, z, land, text, farbe, bg, schrift):
-        """Laender-Zelle: Flagge in echter Groesse (rechts weich auslaufend), dahinter der Name."""
-        import tkinter.font as tkfont
-        f = tkfont.Font(family=schrift[0], size=schrift[1], weight="bold")
-        h = f.metrics("linespace") + 10
-        fb = flaggen.flaggen_breite(h - 2)
-        w = f.measure(text) + fb + 12
-        c = tk.Canvas(z, width=w, height=h, highlightthickness=0, borderwidth=0, background=bg)
-        c.pack(fill="both", expand=True, padx=(0, 0), pady=0)
-        schl = (land, bg, h)
+    def _flagge(self, land, h, bg):
+        """Bild der Flagge in Zeilenhoehe, rechts weich auslaufend (zwischengespeichert)."""
         bilder = self.__dict__.setdefault("_flaggen_bilder", {})
         if len(bilder) > 200:            # nach Farb- oder Moduswechseln nicht endlos alte Bilder sammeln
             bilder.clear()
+        schl = (land, bg, h)
         if schl not in bilder:
-            bild = tk.PhotoImage(width=fb, height=h)
+            bild = tk.PhotoImage(width=flaggen.flaggen_breite(h - 2), height=h)
             if flaggen.FLAGGEN.get(land):
                 bild.put(flaggen.verlauf(land, h, bg))
             bilder[schl] = bild
-        c.create_image(0, 0, image=bilder[schl], anchor="nw")
-        c.create_text(fb + 8, h // 2, text=text, anchor="w", fill=farbe, font=f)
-        c._schrift = f            # Schrift-Objekt am Leben halten, sonst faellt die Schrift zurueck
+        return bilder[schl]
+
+    def _textbreite(self, schrift, text):
+        """Breite eines Textes in Pixeln (gemerkt: das Ausmessen ist der langsamste Teil des Zeichnens)."""
+        breiten = self.__dict__.setdefault("_textbreiten", {})
+        if len(breiten) > 5000:
+            breiten.clear()
+        schl = (str(schrift), text)
+        if schl not in breiten:
+            breiten[schl] = schrift.measure(text)
+        return breiten[schl]
+
+    def _tabelle_werte(self, st, bed):
+        """Zeilen in Anzeigereihenfolge: [(Land, erledigt, [(Feld, Farbe, Anteil, Text, ausgeschaltet)])]."""
+        sortierung = self.e.get("tabelle_sort") or {}
+        sp, ab = sortierung.get("spalte", "land"), sortierung.get("ab", False)
+        zeilen = []
+        for land in sorted(st, key=lambda l: tx.sortier_name(tx.land_name(l)), reverse=sp == "land" and ab):
+            gesamt = self._gesamt(st[land], bed)
+            spalten = [("gesamt", self.farben["gesamt"], gesamt,
+                        "%s %%%s" % (tx.zahl(gesamt * 100, 0), " ✓" if gesamt >= 1 else ""), False)]
+            for feld, _, farbe in self.SPALTEN:
+                a, text = self._zellwert(st[land], feld)
+                aus = not bed.get(feld, STANDARD_REGELN["bedingungen"].get(feld, True))
+                spalten.append((feld, self.farben[farbe], a, text + (" (%s)" % tr("aus") if aus else ""), aus))
+            zeilen.append((land, st[land]["erledigt"], spalten))
+        if sp != "land":
+            zeilen.sort(key=lambda z: next((-1.0 if x[2] is None else x[2] for x in z[2] if x[0] == sp), -1.0),
+                        reverse=ab)
+        return zeilen
 
     def tabelle_zeigen(self):
-        p = self.p
-        innen = self.tabelle.innen
-        for w in innen.winfo_children():
-            w.destroy()
+        """Malt die Laender-Tabelle auf eine einzige Zeichenflaeche. Frueher war jede Zelle aus eigenen
+        Fensterteilen (ueber 1000 Stueck); das Neuzeichnen hielt das Fenster unter Windows etwa eine Sekunde an."""
+        p, c = self.p, self.tabelle.c
+        self.tabelle.leeren()
         st = self.waechter.stand_von(self.platz) if (self.waechter and self.platz) else None
         if not st:
-            tk.Label(innen, text=tr("keine_laender"), background=p.bg, foreground=p.text2,
-                     font=("Segoe UI", 10)).grid(row=0, column=0, sticky="w")
+            c.create_text(2, 2, text=tr("keine_laender"), anchor="nw", fill=p.text2, font=("Segoe UI", 10))
+            self.tabelle.fertig(0, 0)
             return
-        tab = tk.Frame(innen, background=p.linie, padx=1, pady=1)        # aeussere und innere Linien
-        tab.grid(row=0, column=0, sticky="nsew")
-        innen.columnconfigure(0, weight=1)
-        tab.columnconfigure(0, weight=1)
-        bed = self.e.get("bedingungen", {})
-        klein, fett = ("Segoe UI", 9), ("Segoe UI", 10, "bold")
+        if not hasattr(self, "_tabelle_schrift"):    # einmal anlegen: das Ausmessen neuer Schriften ist langsam
+            self._tabelle_schrift = (tkfont.Font(root=self.root, family="Segoe UI", size=9),
+                                     tkfont.Font(root=self.root, family="Segoe UI", size=10, weight="bold"))
+        klein, fett = self._tabelle_schrift
+        zeilen = self._tabelle_werte(st, self.e.get("bedingungen", {}))
         flaggen_an = self.e.get("flaggen", False)
-        sortierung = self.e.get("tabelle_sort") or {"spalte": "land", "ab": False}
+        sortierung = self.e.get("tabelle_sort") or {}
+        h = fett.metrics("linespace") + 12
+        balken, rand = 40, 8
+        links = flaggen.flaggen_breite(h - 2) + 8 if flaggen_an else rand
+        namen = {land: ("✓ " if fertig else "") + tx.land_name(land) for land, fertig, _ in zeilen}
 
-        def zelle(r, c, bg, **kw):
-            z = tk.Frame(tab, background=bg, padx=0 if (c == 0 and flaggen_an and r) else 7,
-                         pady=0 if (c == 0 and flaggen_an and r) else 5)
-            z.grid(row=r, column=c, sticky="nsew", padx=(1 if c else 0, 0), pady=(1 if r else 0, 0), **kw)
-            return z
+        # Kopfzeile: anklickbar zum Sortieren, ▲/▼ an der aktiven Spalte. Eigene Elemente, damit sie auch per
+        # Tastatur erreichbar sind (Tab, dann Enter).
+        kopf = []
+        for sp, name, farbe in [("land", tr("sp_land"), p.text2), ("gesamt", "● " + tr("sp_gesamt"),
+                                                                  self.farben["gesamt"])] + \
+                [(feld, "● " + tr(key), self.farben[farbe]) for feld, key, farbe in self.SPALTEN]:
+            pfeil = (" ▼" if sortierung.get("ab") else " ▲") if sortierung.get("spalte", "land") == sp else ""
+            l = tk.Label(c, text=name + pfeil, background=p.karte, foreground=farbe, font=fett, cursor="hand2",
+                         takefocus=1, highlightthickness=1, highlightbackground=p.karte, highlightcolor=p.akzent)
+            for ereignis in ("<Button-1>", "<Return>", "<space>"):
+                l.bind(ereignis, lambda e, sp=sp: self._sortieren(sp))
+            kopf.append(l)
 
-        # Kopfzeile: anklickbar zum Sortieren, ▲/▼ an der aktiven Spalte
-        kopf = [("land", tr("sp_land"), p.text2, ""), ("gesamt", tr("sp_gesamt"), self.farben["gesamt"], "● ")] + \
-               [(feld, tr(key), self.farben[farbe], "● ") for feld, key, farbe in self.SPALTEN]
-        for j, (sp, name, farbe, punkt) in enumerate(kopf):
-            z = zelle(0, j, p.karte)
-            pfeil = (" ▼" if sortierung.get("ab") else " ▲") if sortierung.get("spalte") == sp else ""
-            l = tk.Label(z, text=punkt + name + pfeil, background=p.karte, foreground=farbe, font=fett,
-                         cursor="hand2", takefocus=1, highlightthickness=1, highlightbackground=p.karte,
-                         highlightcolor=p.akzent)
-            l.pack(anchor="w")
-            for w in (z, l):
-                w.bind("<Button-1>", lambda e, sp=sp: self._sortieren(sp))
-            for taste in ("<Return>", "<space>"):              # auch per Tastatur (Tab, dann Enter)
-                l.bind(taste, lambda e, sp=sp: self._sortieren(sp))
+        def zellbreite(spalte):
+            feld, _, anteil, text, _ = spalte
+            return self._textbreite(fett if feld == "gesamt" else klein, text) + (0 if anteil is None else balken + 6)
+        breiten = [max([kopf[0].winfo_reqwidth() + rand] + [links + self._textbreite(fett, n) for n in namen.values()]) + rand]
+        for j in range(len(zeilen[0][2])):
+            breiten.append(max([kopf[j + 1].winfo_reqwidth()] + [zellbreite(z[2][j]) for z in zeilen]) + 2 * rand)
+        xs = [0]                                     # linker Rand jeder Spalte
+        for b in breiten:
+            xs.append(xs[-1] + b)
 
-        werte = {land: {feld: self._zellwert(st[land], feld) for feld, _, _ in self.SPALTEN} for land in st}
-        gesamt = {land: self._gesamt(st[land], bed) for land in st}
-        sp = sortierung.get("spalte", "land")
-        if sp == "land":
-            reihen = sorted(st, key=lambda l: tx.sortier_name(tx.land_name(l)), reverse=sortierung.get("ab", False))
-        else:
-            def wert(l):
-                a = gesamt[l] if sp == "gesamt" else werte[l].get(sp, (None, ""))[0]
-                return -1.0 if a is None else a
-            reihen = sorted(st, key=lambda l: tx.sortier_name(tx.land_name(l)))
-            reihen.sort(key=wert, reverse=sortierung.get("ab", True))
-
-        for i, land in enumerate(reihen, 1):
-            d = st[land]
-            fertig = d["erledigt"]
+        # "breit": reicht ueber die ganze Breite. "rechts": rueckt mit, wenn die Land-Spalte breiter wird.
+        c.create_rectangle(0, 0, xs[-1], h, fill=p.karte, outline="", tags="breit")
+        for j, l in enumerate(kopf):
+            c.create_window(xs[j] + rand - 2, h // 2, window=l, anchor="w", tags="rechts" if j else "")
+        for i, (land, fertig, spalten) in enumerate(zeilen, 1):
+            y = i * h
             bg = p.zebra if i % 2 == 0 else p.karte
             if fertig:
                 bg = aussehen.mischen(bg, p.ok, .22)
-            name = ("✓ " if fertig else "") + tx.land_name(land)
-            z = zelle(i, 0, bg)
+            c.create_rectangle(0, y, xs[-1], y + h, fill=bg, outline="", tags="breit")
             if flaggen_an:
-                self._flaggen_zelle(z, land, name, p.ok if fertig else p.text, bg, fett)
-            else:
-                tk.Label(z, text=name, background=bg, foreground=p.ok if fertig else p.text,
-                         font=fett).pack(anchor="w")
-            spalten = [("gesamt", None, gesamt[land], ("%s %%" % tx.zahl(gesamt[land] * 100, 0)) +
-                        (" ✓" if gesamt[land] >= 1 else ""), False)]
-            for feld, _, farbe in self.SPALTEN:
-                a, text = werte[land][feld]
-                aus = not bed.get(feld, STANDARD_REGELN["bedingungen"].get(feld, True))
-                spalten.append((feld, farbe, a, text + (" (%s)" % tr("aus") if aus else ""), aus))
+                c.create_image(0, y, image=self._flagge(land, h, bg), anchor="nw")
+            c.create_text(links, y + h // 2, text=namen[land], anchor="w", font=fett,
+                          fill=p.ok if fertig else p.text)
             for j, (feld, farbe, anteil, text, aus) in enumerate(spalten, 1):
-                z = zelle(i, j, bg)
-                if anteil is None:
-                    tk.Label(z, text=text, background=bg, foreground=p.text2, font=klein).pack(anchor="w")
-                    continue
-                reihe = tk.Frame(z, background=bg)
-                reihe.pack(anchor="w")
-                c = tk.Canvas(reihe, width=40, height=7, highlightthickness=0, background=p.spur)
-                c.pack(side="left", padx=(0, 6))
-                if anteil > 0:
-                    if aus:
-                        fuell = p.text2
-                    elif feld == "gesamt" or self.e.get("balken") == "fortschritt":
-                        fuell = self.fortschritt_farbe(anteil) if self.e.get("balken") == "fortschritt" \
-                            else self.farben["gesamt"]
-                    else:
-                        fuell = self.farben[farbe]
-                    c.create_rectangle(0, 0, max(2, int(40 * min(1.0, anteil))), 7, outline="", fill=fuell)
-                tk.Label(reihe, text=text, background=bg, foreground=p.text2 if aus else p.text,
-                         font=fett if feld == "gesamt" else klein).pack(side="left")
-        innen.update_idletasks()
-        self.tabelle._groesse()
+                x, m = xs[j] + rand, y + h // 2
+                if anteil is not None:
+                    c.create_rectangle(x, m - 3, x + balken, m + 4, fill=p.spur, outline="", tags="rechts")
+                    if anteil > 0:
+                        if aus:
+                            farbe = p.text2
+                        elif self.e.get("balken") == "fortschritt":
+                            farbe = self.fortschritt_farbe(anteil)
+                        c.create_rectangle(x, m - 3, x + max(2, int(balken * min(1.0, anteil))), m + 4, fill=farbe,
+                                           outline="", tags="rechts")
+                    x += balken + 6
+                c.create_text(x, m, text=text, anchor="w", font=fett if feld == "gesamt" else klein,
+                              fill=p.text2 if aus or anteil is None else p.text, tags="rechts")
+        hoehe = (len(zeilen) + 1) * h
+        for i in range(len(zeilen) + 2):
+            c.create_line(0, i * h, xs[-1], i * h, fill=p.linie, tags="breit")
+        for j, x in enumerate(xs):
+            c.create_line(x, 0, x, hoehe, fill=p.linie, tags="rechts" if j else "")
+        self.tabelle.fertig(xs[-1], hoehe)
 
     def fortschritt_farbe(self, anteil):
         """rot (wenig) -> gelb (halb) -> gruen (fertig), passend zum hellen/dunklen Modus."""

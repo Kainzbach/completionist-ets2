@@ -142,7 +142,8 @@ class Test(unittest.TestCase):
         self.assertEqual(len(ld["videos"]), 1)
         self.assertEqual(ld["versteckt"], [U(5)])           # U(10) ohne Anschluss zaehlt nicht
         self.assertIn(U(10), ld["alle"])                     # wird beim kompletten Land aber aufgedeckt
-        self.assertEqual(ld["versteckt_ohne"], [U(10)])
+        self.assertIn(U(10), ld["alle"])                       # Einzelstueck: aufdecken ja, Bedingung nein
+        self.assertNotIn(U(10), ld["versteckt"])
         self.assertIn(U(6), self.index["staedte"]["alpha"])
         self.assertNotIn(U(7), self.index["staedte"]["alpha"])
         self.assertEqual(kartenindex.name_stadt(self.index, "alpha"), "Alphastadt")
@@ -424,7 +425,7 @@ class Test(unittest.TestCase):
                     "file:///C:/x.exe", "", None):
             self.assertFalse(netz.adresse_erlaubt(url), url)
         with self.assertRaises(RuntimeError):
-            netz._hole("https://boese.de/setup.exe")
+            netz._hole("https://boese.de/setup.exe", 10)
 
     def test_sicherungen_begrenzt_erste_bleibt(self):
         o = self.neuer_ordner("sich")
@@ -447,6 +448,37 @@ class Test(unittest.TestCase):
         pfade_neu = [s.anlegen("p/1", q, {"nr": i}) for i in range(5)]
         self.assertEqual(len(s.liste("p/1")), 1)
         self.assertEqual([neu for _, neu in pfade_neu], [True, False, False, False, False])
+
+    def test_sicherungen_uhr_springt_zurueck(self):
+        """A1: Springt die Uhr zurueck (Ende der Sommerzeit), bleibt die neuere Sicherung vorn, es entsteht keine
+        doppelte Kopie, und die Rotation loescht die aeltesten. Alte Sicherungen ohne Nummer bleiben dahinter."""
+        o = self.neuer_ordner("sich")
+        s = sicherungen.Sicherungen(o, behalten=2)
+        q = os.path.join(o, "q.sii")
+        echt = time.strftime
+        uhr = ["2026-10-25 02:50:00"]
+
+        def falsche_uhr(fmt, t=None):
+            if t is not None:
+                return echt(fmt, t)
+            st = time.strptime(uhr[0], "%Y-%m-%d %H:%M:%S")
+            return echt(fmt, st)
+        # eine Sicherung aus 0.3.0 (ohne laufende Nummer), zeitlich "spaeter" als alles Folgende
+        d = s._dir("p/1")
+        _schreibe("alt", os.path.join(d, "20261025-025900.sii"), "w")
+        _schreibe('{"zeit": "2026-10-25 02:59:00", "erste": true}', os.path.join(d, "20261025-025900.json"), "w")
+        sicherungen.time.strftime = falsche_uhr
+        try:
+            for stand, zeit in (("A", "2026-10-25 02:50:00"), ("B", "2026-10-25 02:10:00"),
+                                ("C", "2026-10-25 02:05:00")):
+                uhr[0] = zeit
+                _schreibe(stand, q, "w")
+                self.assertTrue(s.anlegen("p/1", q, {})[1])
+            liste = s.liste("p/1")
+            self.assertEqual([_lies(e[1]) for e in liste], ["C", "B", "alt"])   # A rotiert weg, nicht B
+            self.assertFalse(s.anlegen("p/1", q, {})[1])                         # C ist die neueste: keine Kopie
+        finally:
+            sicherungen.time.strftime = echt
 
     def test_schreibfehler_verdraengt_keine_sicherungen(self):
         """Gesperrte game.sii (Virenscanner, Cloud): keine Sicherungsflut, Fehler nur einmal, Spielstand bleibt."""
@@ -664,7 +696,7 @@ class Test(unittest.TestCase):
     def test_saum_wird_mit_aufgedeckt(self):
         ans = {"staedte": {}, "laender": {"x": {"staedte": ["alpha"], "alle": [U(6)], "saum": [U(7)], "verdacht": [U(77)],
                                               "trophaeen": None, "videos": [], "haendler": [], "agenturen": [],
-                                              "versteckt": [], "versteckt_stadt": {}, "versteckt_ohne": [],
+                                              "versteckt": [], "versteckt_stadt": {},
                                               "video_stadt": {}, "id": LAND_ID}}}
         r = {"bedingungen": {k: False for k in regeln.STANDARD_REGELN["bedingungen"]}}
         neu, _, la, _ = aufdecken.bearbeite(spielstand(["alpha"]), ans, set(), r)
@@ -870,6 +902,126 @@ class Test(unittest.TestCase):
         self.assertEqual(speichern(["alpha", "beta", "gamma"]), ["dlc_unbekannt"])
         self.assertEqual(speichern(["beta"]), [])
 
+    def _falscher_extractor(self):
+        """Extractor-Ersatz: ein "Archiv" ist JSON {"dateien": {pfad: inhalt}, "code": n}. Entpackt die Dateien
+        unter --partial nach --dest, beachtet --filter=*.base und endet mit dem Code aus dem Archiv."""
+        exe = os.path.join(self.neuer_ordner("werkzeug"), "extractor.py")
+        _schreibe(
+            "import json, os, sys\n"
+            "a = [x for x in sys.argv[1:] if not x.startswith('--')]\n"
+            "opt = dict(x[2:].split('=', 1) for x in sys.argv[1:] if x.startswith('--') and '=' in x)\n"
+            "d = json.load(open(a[0]))\n"
+            "teile = opt.get('partial', '').split(',')\n"
+            "for p, inhalt in d.get('dateien', {}).items():\n"
+            "    if not any(p.startswith(t) for t in teile):\n"
+            "        continue\n"
+            "    if opt.get('filter') == '*.base' and not p.endswith('.base'):\n"
+            "        continue\n"
+            "    z = os.path.join(opt['dest'], *p.strip('/').split('/'))\n"
+            "    os.makedirs(os.path.dirname(z), exist_ok=True)\n"
+            "    open(z, 'w').write(inhalt)\n"
+            "sys.exit(d.get('code', 0))\n", exe)
+        return exe
+
+    def test_unbekannte_karten_dlcs_beim_einlesen(self):
+        """D1: Ein unbekanntes DLC mit Kartendaten wird schon beim Einlesen erkannt; Lackierungen und bekannte
+        DLCs nicht. Der Hinweis erscheint je Spielstand einmal."""
+        from system import extractor
+        exe = self._falscher_extractor()
+        spiel_o = self.neuer_ordner("spiel")
+        karte = {"dateien": {"/map/europe/sec+0000+0000.base": "x"}}
+        for name, inhalt in (("dlc_ireland.scs", karte), ("dlc_east.scs", karte),
+                             ("dlc_paint_xmas.scs", {"dateien": {"/def/vehicle/paint.sii": "x"}}),
+                             ("dlc_kaputt.scs", {"code": 3})):
+            _schreibe(json.dumps(inhalt), os.path.join(spiel_o, name))
+        probe = os.path.join(self.neuer_ordner("tmp"), "probe")
+        schritte = []
+        for filtern in (True, False):
+            self.assertEqual(extractor.unbekannte_karten_dlcs(exe, spiel_o, probe, filtern,
+                                                              lambda n, g: schritte.append((n, g))),
+                             ["dlc_ireland.scs"])
+        self.assertEqual(schritte[:3], [(1, 3), (2, 3), (3, 3)])
+        self.assertFalse(os.path.exists(probe))
+        # Hinweis in der Pruefung: einmal je Spielstand
+        prof = self.neuer_ordner("profil")
+        o = os.path.join(prof, "save", "1")
+        os.makedirs(o)
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n}\n}\n', os.path.join(o, "info.sii"))
+        g = os.path.join(o, "game.sii")
+        index = dict(self.index, dlc_dateien=spielsuche.dlc_dateien(spiel_o), dlc_karte_unbekannt=["dlc_ireland.scs"],
+                     entpack_fehler=["def.scs"])
+        w = waechter.Waechter(lambda: [prof], index, lambda: {"praefix": "Completionist", "spielordner": spiel_o},
+                              self.neuer_ordner("d"))
+
+        def speichern(besucht):
+            _schreibe(spielstand(besucht), g, newline="")
+            os.utime(g, (time.time() + len(besucht), time.time() + len(besucht)))
+            return [x[0] for e in w.schritt() if e["typ"] == "gespeichert" for x in e["warnungen"]]
+        self.assertEqual(sorted(speichern(["alpha"])), ["dlc_karte_unbekannt", "entpack_fehler"])
+        self.assertEqual(speichern(["alpha", "beta"]), [])
+
+    def test_entpack_fehler_wird_erkannt(self):
+        """D2: Meldet der Extractor einen Fehler beim Entpacken, liefert archiv_entpacken ok=False."""
+        from system import extractor
+        exe = self._falscher_extractor()
+        o = self.neuer_ordner("arch")
+        gut = os.path.join(o, "def.scs")
+        _schreibe(json.dumps({"dateien": {"/def/city/a.sii": "x"}}), gut)
+        schlecht = os.path.join(o, "locale.scs")
+        _schreibe(json.dumps({"dateien": {"/locale/de_de/x.sii": "x"}, "code": 2}), schlecht)
+        for filtern in (True, False):
+            self.assertEqual(extractor.archiv_entpacken(exe, "def.scs", gut, os.path.join(o, "z1"), filtern),
+                             (True, filtern))
+            self.assertEqual(extractor.archiv_entpacken(exe, "locale.scs", schlecht, os.path.join(o, "z2"),
+                                                        filtern), (False, filtern))
+
+    def test_alles_loeschen_wartet_im_hintergrund(self):
+        """A6: "Alles loeschen" wartet auf einen laufenden Durchlauf, ohne das Fenster zu blockieren, und bricht
+        nach Ablauf der Wartezeit ab, statt trotzdem zu loeschen."""
+        import threading
+        import types
+        try:
+            import tkinter as tk
+            from oberflaeche import app as app_modul
+            root = tk.Tk()
+        except Exception:
+            if os.environ.get("COMPLETIONIST_CI"):
+                raise
+            self.skipTest("kein Fenster moeglich")
+        root.withdraw()
+        try:
+            for warten, halten, erwartet in ((5, 0.6, ["geloescht"]), (0.4, 1.5, ["abgebrochen"])):
+                ablauf = []
+                d = types.SimpleNamespace(root=root, lauf_sperre=threading.Lock(), loeschen_laeuft=False,
+                                          LOESCHEN_WARTEN=warten, loeschen_ablauf=lambda: "daten",
+                                          _alles_loeschen_ausfuehren=lambda was: ablauf.append("geloescht"))
+                d.lauf_sperre.acquire()                                # ein Durchlauf laeuft gerade
+                threading.Timer(halten, d.lauf_sperre.release).start()
+                alt_fehler = app_modul.messagebox.showerror
+                app_modul.messagebox.showerror = lambda *a, **k: ablauf.append("abgebrochen")
+                try:
+                    takte = [0]
+
+                    def takt():                                    # laeuft nur, solange das Fenster reagiert
+                        takte[0] += 1
+                        if not ablauf:
+                            root.after(50, takt)
+                    root.after(50, takt)
+                    app_modul.App.alles_loeschen(d)
+                    self.assertEqual(ablauf, [])                   # kehrt sofort zurueck
+                    ende = time.time() + 10
+                    while not ablauf and time.time() < ende:
+                        root.update()
+                        time.sleep(0.02)
+                finally:
+                    app_modul.messagebox.showerror = alt_fehler
+                self.assertEqual(ablauf, erwartet)
+                self.assertGreater(takte[0], 3)                    # das Fenster hat derweil weiter reagiert
+                self.assertEqual(d.loeschen_laeuft, erwartet == ["geloescht"])
+                time.sleep(max(0, halten - warten) + 0.2)
+        finally:
+            root.destroy()
+
     def test_anonym_nur_ganze_woerter(self):
         from system import bericht
         alt = bericht.finde_profile
@@ -924,6 +1076,174 @@ class Test(unittest.TestCase):
         self.assertIn("danach", text)
         self.assertTrue(ordner)
 
+    def test_geladener_extractor_nur_mit_pruefsumme(self):
+        """B8: Die heruntergeladene extractor.exe wird nur benutzt, wenn sie noch die feste Pruefsumme hat."""
+        from system import extractor
+        exe = os.path.join(extractor.werkzeug_ordner(), "extractor.exe")
+        _schreibe("echt", exe)
+        alt = extractor.EXTRACTOR_EXE_SHA256
+        try:
+            extractor.EXTRACTOR_EXE_SHA256 = pfade.sha256_datei(exe)
+            self.assertEqual(extractor.finde_extractor({}), exe)
+            _schreibe("ausgetauscht", exe)
+            self.assertIsNone(extractor.finde_extractor({}))
+        finally:
+            extractor.EXTRACTOR_EXE_SHA256 = alt
+            os.remove(exe)
+
+    def test_umleitung_vorher_geprueft_und_groesse(self):
+        """B5/B6: Eine fremde Weiterleitung wird gar nicht erst aufgerufen; zu grosse Antworten brechen ab."""
+        import http.server
+        import threading
+        from system import netz
+        aufrufe = []
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                aufrufe.append(self.path)
+                if self.path == "/um":
+                    self.send_response(302)
+                    self.send_header("Location", "http://127.0.0.1:%d/fremd" % self.server.server_port)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"x" * 100)
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Server)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        basis = "http://127.0.0.1:%d" % srv.server_port
+        alt = netz.adresse_erlaubt
+        netz.adresse_erlaubt = lambda url: not url.endswith("/fremd")
+        try:
+            self.assertEqual(len(netz._hole(basis + "/ok", 100)), 100)
+            with self.assertRaises(RuntimeError):
+                netz._hole(basis + "/ok", 99)
+            with self.assertRaises(RuntimeError):
+                netz._hole(basis + "/um", 1000)
+            self.assertNotIn("/fremd", aufrufe)
+        finally:
+            netz.adresse_erlaubt = alt
+            srv.shutdown()
+            srv.server_close()
+
+    def test_kaputter_ausweis_verhindert_start_nicht(self):
+        with open(einzelstart._ausweis_pfad(), "wb") as fh:
+            fh.write(b"\xff\xfe\x80")
+        self.assertEqual(einzelstart._ausweis_lesen(), "")
+        os.remove(einzelstart._ausweis_pfad())
+
+    def test_hinweise_nach_zurueckholen_nicht_noch_einmal(self):
+        prof = self.neuer_ordner("profil")
+        o = os.path.join(prof, "save", "1")
+        os.makedirs(o)
+        _schreibe('SiiNunit\n{\nsave_container : _n {\n name: Completionist\n dependencies: 1\n'
+                  ' dependencies[0]: "mod|x|Testmod"\n}\n}\n', os.path.join(o, "info.sii"))
+        g = os.path.join(o, "game.sii")
+        w = waechter.Waechter(lambda: [prof], self.index, lambda: {"praefix": "Completionist"}, self.neuer_ordner("d"))
+
+        def speichern(besucht):
+            _schreibe(spielstand(besucht), g, newline="")
+            os.utime(g, (time.time() + 50 * len(besucht), time.time() + 50 * len(besucht)))
+            return [e for e in w.schritt() if e["typ"] == "gespeichert"][0]
+        erst = speichern(["alpha"])
+        self.assertTrue(erst["warnungen"])
+        self.assertTrue(w.zurueckholen(erst["platz"], erst["sicherung"]))
+        self.assertEqual(speichern(["alpha", "beta"])["warnungen"], [])
+
+    def _fenster(self):
+        """Echtes Tk-Fenster; im Bau Pflicht, sonst wird der Test ohne Bildschirm uebersprungen."""
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception:
+            if os.environ.get("COMPLETIONIST_CI"):
+                raise
+            self.skipTest("kein Fenster moeglich")
+        self.addCleanup(root.destroy)
+        return root
+
+    def test_laender_tabelle(self):
+        """Die Tabelle besteht aus wenigen Fensterteilen, sortiert richtig und fuellt die Fensterbreite."""
+        import types
+        root = self._fenster()
+        from oberflaeche import aussehen
+        from oberflaeche.helfer import Zeichentabelle
+        from oberflaeche.uebersicht import UebersichtTeil
+        from texte import texte
+
+        def land(n, erledigt=False):
+            leer = (set(), 0)
+            return {"staedte": (set(range(n)), 10), "trophaeen": (None, None), "videos": leer, "fragezeichen": leer,
+                    "versteckt": leer, "garage": (None, None), "erledigt": erledigt}
+        u = UebersichtTeil()
+        u.root, u.p, u.platz = root, aussehen.Palette("dunkel"), "p"
+        u.farben = dict(texte.FARBEN_STANDARD)
+        u.stadt = lambda s: s
+        u.speichern = lambda still=False: None
+        u.e = {"flaggen": True, "tabelle_sort": {"spalte": "land", "ab": False}}
+        st = {"germany": land(3), "austria": land(10, True), "spain": land(7)}
+        u.waechter = types.SimpleNamespace(stand_von=lambda p: st)
+        u.tabelle = Zeichentabelle(root, hintergrund=u.p.bg)
+        u.tabelle.pack(fill="both", expand=True)
+        reihe = lambda: [z[0] for z in u._tabelle_werte(st, {})]
+        texte.setze_sprache("de")
+        self.assertEqual(reihe(), ["germany", "austria", "spain"])            # Deutschland, Österreich, Spanien
+        for breite in (1700, 500, 1500):
+            root.geometry("%dx400" % breite)
+            root.update()
+            u.tabelle_zeigen()
+            root.update()
+            x1 = float(str(u.tabelle.c.cget("scrollregion")).split()[2])
+            self.assertGreaterEqual(x1, u.tabelle.c.winfo_width())
+            self.assertAlmostEqual(max(u.tabelle.c.coords(o)[2] for o in u.tabelle.c.find_withtag("breit")), x1 - 1)
+        self.assertLessEqual(len(u.tabelle.c.winfo_children()), 8)            # nur die Ueberschriften
+        u._sortieren("staedte")
+        self.assertEqual(reihe(), ["austria", "spain", "germany"])            # groesste zuerst
+        u._sortieren("staedte")
+        self.assertEqual(reihe(), ["germany", "spain", "austria"])
+        st = {}
+        u.tabelle_zeigen()                                                    # ohne Laender kein Absturz
+        root.update()
+
+    def test_einlesen_uebernimmt_ueberall(self):
+        """Assistent und Einstellungen: nach dem Einlesen gilt die neue Karte sofort, alte Ergebnisse sind weg."""
+        import queue
+        import types
+        try:
+            from oberflaeche import app as app_modul
+        except ImportError:
+            if os.environ.get("COMPLETIONIST_CI"):
+                raise
+            self.skipTest("tkinter fehlt")
+        for klappt in (True, False):
+            geprueft, ende = [], []
+            d = types.SimpleNamespace(
+                e={"spielordner": "x"}, q=queue.Queue(), index="alt", fehlt_cache={"a": 1}, einlesen_laeuft=False,
+                waechter=types.SimpleNamespace(index="alt", alles_neu_pruefen=lambda: geprueft.append(1)),
+                fortschritt_gedrosselt=lambda a: True, status_anzeige=lambda: None)
+
+            def einrichten(ordner, fs, exe):
+                fs(0.5, ("dlc", 1, 2))
+                if not klappt:
+                    raise RuntimeError("kaputt")
+                return "neu"
+            alt, app_modul.einrichten = app_modul.einrichten, einrichten
+            try:
+                app_modul.App.einlesen_starten(d, "exe", lambda a, i: ende.append(a), lambda: ende.append("ok"),
+                                               ende.append)
+                self.assertTrue(d.einlesen_laeuft)
+                for _ in range(2):
+                    d.q.get(timeout=5)["f"]()
+            finally:
+                app_modul.einrichten = alt
+            self.assertFalse(d.einlesen_laeuft)
+            self.assertEqual(ende, [0.5, "ok" if klappt else "kaputt"])
+            self.assertEqual((d.index, d.waechter.index, d.fehlt_cache, geprueft),
+                             ("neu", "neu", {}, [1]) if klappt else ("alt", "alt", {"a": 1}, []))
+
     def test_eigener_extractor_nur_unveraendert(self):
         from system import extractor
         exe = os.path.join(self.neuer_ordner("w"), "extractor.exe")
@@ -975,7 +1295,8 @@ class Test(unittest.TestCase):
                ["b_" + k for k in regeln.STANDARD_REGELN["bedingungen"]] + \
                ["b_garage_i", "b_versteckt_i"] + \
                ["u_sp_" + k for k in ("zeit", "stand", "danach")] + \
-               ["w_binaer", "w_lesen", "w_schreiben", "w_unvollstaendig", "w_dlc_unbekannt", "w_veraltet"]
+               ["w_binaer", "w_lesen", "w_schreiben", "w_unvollstaendig", "w_dlc_unbekannt", "w_veraltet",
+                "w_dlc_karte_unbekannt", "w_entpack_fehler", "l_beschaeftigt"]
         self.assertEqual([k for k in keys if k not in texte.T], [])
 
     def test_instanz_fremde_verbindung(self):
@@ -1001,6 +1322,37 @@ class Test(unittest.TestCase):
             zeit.sleep(.3)
             self.assertEqual(ereignis, ["zeigen"])
             stumm.close()
+            laufend.schliessen()
+        finally:
+            einzelstart.INSTANZ_PORT, einzelstart.VERSION = alt_port, alt_version
+
+    def test_instanz_ueberlebt_fremde_zeichen(self):
+        """B1: Ein Ausweis mit Nicht-ASCII-Zeichen oder Muell darf das Lauschen nicht beenden; danach wird ein
+        zweiter Start weiter erkannt."""
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        alt_port, alt_version = einzelstart.INSTANZ_PORT, einzelstart.VERSION
+        einzelstart.INSTANZ_PORT = port
+        try:
+            ereignis = []
+            einzelstart.VERSION = "1.0.0"
+            laufend = einzelstart.EineInstanz(lambda: ereignis.append("zeigen"), lambda: ereignis.append("beendet"))
+            self.assertTrue(laufend.bin_erste())
+            for paket in ("completionist:zeigen 9.9.9 ä\n".encode("utf-8"), b"completionist:zeigen \xff\xfe \x80\n",
+                          b"completionist:zeigen\n", b"\x00\x01\x02"):
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as c:
+                    c.sendall(paket)
+                    try:
+                        c.recv(64)
+                    except OSError:
+                        pass
+            time.sleep(.3)
+            self.assertFalse(einzelstart.EineInstanz(lambda: None, lambda: None).bin_erste())   # noch erkannt
+            time.sleep(.3)
+            self.assertNotIn("beendet", ereignis)
+            self.assertGreaterEqual(ereignis.count("zeigen"), 1)
             laufend.schliessen()
         finally:
             einzelstart.INSTANZ_PORT, einzelstart.VERSION = alt_port, alt_version

@@ -56,10 +56,14 @@ Was du selbst prüfen kannst:
 - **Gemeldet:** Fehlalarme reichen wir bei den Herstellern ein. Meldet dein Scanner etwas, sag es gern über
   **Melden**.
 
-Bis dein Scanner die Datei freigibt, kannst du eine **Ausnahme nur für die Programmdatei** anlegen:
+**Am besten:** Melde die Datei selbst beim Hersteller deines Virenscanners als Fehlalarm (fast jeder hat dafür ein
+Formular auf seiner Webseite). Nach der Prüfung gibt er die Datei frei, und zwar für alle.
+
+**Nur als Notlösung**, bis dahin: eine **Ausnahme nur für die Programmdatei**
 `%LOCALAPPDATA%\Programs\Completionist\Completionist.exe` (bzw. die `Completionist.exe` der ZIP-Fassung). Lege keine
 Ausnahme für ganze Ordner an. Weil `AppData` versteckt ist, schalte im Explorer vorher „Ansicht → Einblenden →
-Ausgeblendete Elemente“ ein.
+Ausgeblendete Elemente“ ein. Eine Ausnahme gilt für den Dateipfad: Würde die Datei später ersetzt, prüft der Scanner
+sie nicht mehr. Nimm die Ausnahme deshalb wieder heraus, sobald dein Scanner die Datei freigegeben hat.
 
 Du willst der .exe gar nicht vertrauen? Völlig in Ordnung: Du kannst den Code lesen und das Programm aus dem
 Quellcode starten ([CONTRIBUTING.md](../../CONTRIBUTING.md)).

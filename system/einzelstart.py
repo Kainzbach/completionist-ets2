@@ -22,7 +22,7 @@ def _ausweis_lesen():
     try:
         with open(_ausweis_pfad(), encoding="ascii") as fh:
             return fh.read().strip()
-    except OSError:
+    except (OSError, ValueError):              # fehlt oder beschaedigt: der Start darf daran nicht scheitern
         return ""
 
 
@@ -101,37 +101,50 @@ class EineInstanz:
         while self.sock:
             try:
                 c, _ = self.sock.accept()
-                c.settimeout(2)                    # eine stumme Verbindung darf das Lauschen nicht blockieren
+            except OSError:
+                break                              # Socket geschlossen
+            try:
+                if self._bedienen(c):
+                    break
+            except Exception:                      # eine kaputte Anfrage darf das Lauschen nie beenden
+                log.warning("Anfrage an die laufende Instanz nicht verstanden", exc_info=True)
+            finally:
                 try:
-                    daten = c.recv(128)
-                except OSError:
                     c.close()
-                    continue
-                if daten.startswith(b"completionist:zeigen"):
-                    teile = daten.decode("ascii", "replace").split()
-                    andere = teile[1] if len(teile) > 1 else ""
-                    ausweis_ok = len(teile) > 2 and secrets.compare_digest(teile[2], self.ausweis)
-                    if self.neuer and andere and ausweis_ok and version_tupel(andere) > version_tupel(self.version) \
-                            and self.darf_beenden():
-                        c.sendall(b"beende\n")
-                        try:                       # Gegenseite zuerst schliessen lassen, damit der Port
-                            c.recv(1)              # sofort wieder frei ist (sonst TIME_WAIT hier)
-                        except OSError:
-                            pass
-                        c.close()
-                        log.info("Neuere Version %s gestartet, diese (%s) beendet sich", andere, self.version)
-                        self.schliessen()
-                        self.neuer()
-                        break
-                    c.sendall(b"ok\n")
-                    self.ruf()
-                try:                               # Gegenseite zuerst schliessen lassen (Port bleibt frei)
-                    c.recv(1)
+                except OSError:
+                    pass
+
+    def _bedienen(self, c):
+        """Eine Verbindung beantworten. True heisst: diese Instanz beendet sich."""
+        c.settimeout(2)                            # eine stumme Verbindung darf das Lauschen nicht blockieren
+        try:
+            daten = c.recv(128)
+        except OSError:
+            return False
+        if daten.startswith(b"completionist:zeigen"):
+            teile = daten.split()
+            andere = teile[1].decode("ascii", "replace") if len(teile) > 1 else ""
+            ausweis_ok = len(teile) > 2 and bool(self.ausweis) and \
+                secrets.compare_digest(teile[2], self.ausweis.encode("ascii"))
+            if self.neuer and andere and ausweis_ok and version_tupel(andere) > version_tupel(self.version) \
+                    and self.darf_beenden():
+                c.sendall(b"beende\n")
+                try:                               # Gegenseite zuerst schliessen lassen, damit der Port
+                    c.recv(1)                      # sofort wieder frei ist (sonst TIME_WAIT hier)
                 except OSError:
                     pass
                 c.close()
-            except OSError:
-                break
+                log.info("Neuere Version %s gestartet, diese (%s) beendet sich", andere, self.version)
+                self.schliessen()
+                self.neuer()
+                return True
+            c.sendall(b"ok\n")
+            self.ruf()
+        try:                                       # Gegenseite zuerst schliessen lassen (Port bleibt frei)
+            c.recv(1)
+        except OSError:
+            pass
+        return False
 
     def schliessen(self):
         """Port und Windows-Markierung freigeben (das Setup prueft die Markierung "CompletionistETS2")."""

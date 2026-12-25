@@ -167,9 +167,16 @@ class Waechter:
         neu = neue_dlc_dateien(self.einst().get("spielordner") or "", self.index.get("dlc_dateien"))
         if [d for d in neu if "dlc:" + d not in schon]:
             w.append(("dlc_unbekannt", ", ".join(d for d in neu if "dlc:" + d not in schon)))
+        karte_unbekannt = [d for d in self.index.get("dlc_karte_unbekannt") or [] if "dlc:" + d not in schon]
+        if karte_unbekannt:
+            w.append(("dlc_karte_unbekannt", ", ".join(karte_unbekannt)))
+        entpack = [a for a in self.index.get("entpack_fehler") or [] if "entpack:" + a not in schon]
+        if entpack:
+            w.append(("entpack_fehler", ", ".join(entpack)))
         mods = mods_aus(abh)
         w.extend(mod_warnungen(mods, {s[4:] for s in schon if s.startswith("mod:")}))
-        return w, ["dlc:" + d for d in neu] + ["mod:" + m for m in mods]
+        return w, (["dlc:" + d for d in neu + list(self.index.get("dlc_karte_unbekannt") or [])]
+                   + ["entpack:" + a for a in self.index.get("entpack_fehler") or []] + ["mod:" + m for m in mods])
 
     def alles_neu_pruefen(self):
         """Beim naechsten Durchlauf alle Staende neu pruefen (z. B. nach geaenderten Regeln)."""
@@ -258,7 +265,7 @@ class Waechter:
         regeln = self.regeln()
         erstes_mal = not z.get("bearbeitet")
         try:
-            text_neu, st_auf, la_auf, n_firmen = bearbeite(text, ans, f.album, regeln)
+            text_neu, st_auf, la_auf, n_firmen = bearbeite(text, ans, f.album, regeln, f)
         except Exception as fehler:
             log.exception("Bearbeitungsfehler %s", key)
             return {"typ": "fehler", "art": "bearbeiten", "platz": key, "name": name, "text": str(fehler)}
@@ -349,7 +356,8 @@ class Waechter:
                 os.utime(g, None)
                 text = lese_spielstand(g)
                 self.zustand[key] = {"hash": _hash(text), "bearbeitet": True,
-                                     "zeit": time.strftime("%Y-%m-%d %H:%M:%S")}
+                                     "zeit": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                     "hinweise_gemeldet": self.zustand.get(key, {}).get("hinweise_gemeldet", [])}
                 self._zustand_speichern()
                 self.stempel[key] = self._stempel(g)
                 try:

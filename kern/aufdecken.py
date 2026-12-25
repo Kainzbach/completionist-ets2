@@ -8,9 +8,9 @@ from kern.regeln import Fortschritt, land_fehlt
 from spiel.spielstand import firmen_aufdecken
 
 
-def bearbeite(text, ansicht, album, regeln):
-    """Regeln anwenden. Ergebnis: (neuer Text oder None, aufgedeckte Staedte, komplette Laender, Firmen)."""
-    f = Fortschritt(text, album)
+def bearbeite(text, ansicht, album, regeln, f=None):
+    """Regeln anwenden. f: schon ausgewerteter Fortschritt dieses Textes (spart das zweite Lesen). Ergebnis: (neuer Text oder None, aufgedeckte Staedte, komplette Laender, Firmen)."""
+    f = f or Fortschritt(text, album)
     zeilenende = "\r\n" if "\r\n" in text[:2000] else "\n"
     entdeckt = set(f.entdeckt)
     neu, staedte_auf, laender_auf, firmen_staedte = [], [], [], []

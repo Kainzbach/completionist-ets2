@@ -5,7 +5,7 @@
 import logging, glob, hashlib, json, os, re, sys
 
 from system.konfig import einstellungen_laden
-from system.netz import _hole
+from system.netz import MAX_JSON, MAX_PROGRAMM, MAX_TEXT, _hole
 from system.pfade import atomar_schreiben, nach_beenden_starten, programm_datei, sha256_datei, unterordner
 from system.version import REPO, VERSION, version_tupel
 
@@ -47,7 +47,7 @@ def unter_mindestversion(mindest, version=VERSION):
 def pruefe_update():
     """(Update, Mindestversion): Update ist None oder {'version', 'url', 'name', 'sha256', 'seite'} der neuesten
     Version auf GitHub; Mindestversion siehe mindestversion()."""
-    releases = json.loads(_hole("https://api.github.com/repos/%s/releases?per_page=30" % REPO, 15,
+    releases = json.loads(_hole("https://api.github.com/repos/%s/releases?per_page=30" % REPO, MAX_JSON, 15,
                                 "application/vnd.github+json"))
     return _update_aus(releases), mindestversion(releases)
 
@@ -67,7 +67,7 @@ def _update_aus(releases):
     for a in assets:
         if a.get("name", "").lower() == setup[0]["name"].lower() + ".sha256":
             try:
-                sha = re.search(r"[0-9a-fA-F]{64}", _hole(a["browser_download_url"], 30).decode()).group(0).lower()
+                sha = re.search(r"[0-9a-fA-F]{64}", _hole(a["browser_download_url"], MAX_TEXT, 30).decode()).group(0).lower()
             except Exception as f:
                 log.warning("Pruefsumme des Updates nicht lesbar: %s", f)
     return {"version": v, "url": setup[0]["browser_download_url"], "name": setup[0]["name"], "sha256": sha,
@@ -81,7 +81,7 @@ def update_laden(info):
         raise RuntimeError("Updates gehen nur mit der installierten Fassung.")
     if not info.get("sha256"):
         raise RuntimeError("Keine Pruefsumme zur neuen Version gefunden. Update abgebrochen.")
-    daten = _hole(info["url"], 600)
+    daten = _hole(info["url"], MAX_PROGRAMM, 600)
     if hashlib.sha256(daten).hexdigest() != info["sha256"]:
         raise RuntimeError("Pruefsumme stimmt nicht. Update abgebrochen.")
     ordner = unterordner("updates")

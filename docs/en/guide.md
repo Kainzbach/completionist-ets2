@@ -188,7 +188,8 @@ briefly. Completionist creates a ZIP with the logs of the last 7 days, settings,
 diagnosis. Windows user and profile names are anonymised in it.
 
 You can also include your **save**; that helps a lot with bugs. The box is never ticked in advance: the save is
-included unchanged and contains, among other things, your profile and company name.
+included unchanged together with its **two latest backups** and contains, among other things, your profile and
+company name.
 
 - **By e-mail** to **completionist@kainzbach.com**, no account needed. The program pre-fills subject and text and
   shows everything to copy; you attach the ZIP.

@@ -172,6 +172,7 @@ T = {
                     "⚠ Not enough space. Free up some space and try again."),
     "a6_start": ("Einlesen starten", "Start reading"),
     "a6_entpacken": ("Entpacke {} ({}/{}) …", "Unpacking {} ({}/{}) …"),
+    "a6_dlc": ("Prüfe weitere DLCs ({}/{}) …", "Checking other DLCs ({}/{}) …"),
     "a6_karte": ("Lese Kartenteile ({}/{}) …", "Reading map parts ({}/{}) …"),
     "a6_schritt": ('Werte die Karte aus …', 'Analysing the map …'),
     "a6_fertig": ("✓ Fertig: {} Länder, {} Städte.", "✓ Done: {} countries, {} cities."),
@@ -281,6 +282,17 @@ T = {
                                "sein. Mods, die nur das Aussehen der Karte ändern, sind kein Problem.",
                                "Mod active: {}. If it changes cities or roads, results may be incomplete. Mods that "
                                "only change how the map looks are fine."),
+    "w_dlc_karte_unbekannt": ("Diese DLC-Datei enthält Kartendaten, die Completionist noch nicht kennt: {}. Ist das "
+                              "ein Karten-DLC (neues Land), fehlen dessen Städte und Straßen in der Übersicht; schau "
+                              "nach einem Update von Completionist oder melde es.",
+                              "This DLC file contains map data that Completionist doesn't know yet: {}. If it's a "
+                              "map DLC (a new country), its cities and roads are missing from the overview; look "
+                              "for a Completionist update or report it."),
+    "w_entpack_fehler": ("Beim Einlesen der Karte meldete der Extractor einen Fehler bei: {}. Es können Stadt- oder "
+                         "Trophäennamen fehlen. Lies die Karte in den Einstellungen neu ein; hilft das nicht, melde "
+                         "es bitte.",
+                         "While reading the map, the extractor reported an error for: {}. City or trophy names may "
+                         "be missing. Read the map again in the settings; if that doesn't help, please report it."),
     "w_dlc_unbekannt": ("Neue DLC-Datei seit dem Einlesen der Karte: {}. Ist das ein neuer Karten-DLC, kennt "
                         "Completionist dessen Straßen noch nicht; schau nach einem Update von Completionist. "
                         "Lackierungen und Zubehör sind kein Problem.",
@@ -486,17 +498,17 @@ T = {
                   "What should Completionist be able to do? What do you need it for?"),
     "m_frage_H": ("Wobei kommst du nicht weiter?", "Where are you stuck?"),
     "m_frage_S": ("Was möchtest du sagen?", "What would you like to say?"),
-    "m_spielstand": ("Spielstand mitschicken – hilft sehr bei der Fehlersuche (ca. {} MB)",
-                     "Include the save – helps a lot when looking for bugs (approx. {} MB)"),
-    "m_spielstand_i": ("Der Spielstand wird nicht verändert und enthält u. a. Profil- und Firmennamen, Geld, Fahrer "
-                       "und Fahrzeuge.",
-                       "The save is sent unchanged and contains, among other things, your profile and company "
-                       "name, money, drivers and trucks."),
+    "m_spielstand": ("Spielstand und die zwei letzten Sicherungen mitschicken (ca. {} MB)",
+                     "Include the save and its two latest backups (approx. {} MB)"),
+    "m_spielstand_i": ("Hilft sehr bei der Fehlersuche. Spielstand und Sicherungen werden nicht verändert und "
+                       "enthalten u. a. Profil- und Firmennamen, Geld, Fahrer und Fahrzeuge.",
+                       "Helps a lot when looking for bugs. The save and backups are sent unchanged and contain, "
+                       "among other things, your profile and company name, money, drivers and trucks."),
     "m_github_oeffentlich": ("Meldungen auf GitHub sind öffentlich. Wenn du den Spielstand mitschickst, kann ihn "
-                             "jeder herunterladen – mit Profil- und Firmennamen.\n\nTrotzdem mit Spielstand auf "
+                             "samt Sicherungen jeder herunterladen – mit Profil- und Firmennamen.\n\nTrotzdem mit Spielstand auf "
                              "GitHub melden? Sicherer ist der Weg per E-Mail.",
-                             "Reports on GitHub are public. If you include the save, anyone can download it – "
-                             "including your profile and company name.\n\nReport on GitHub with the save anyway? "
+                             "Reports on GitHub are public. If you include the save, anyone can download it and its "
+                             "backups – including your profile and company name.\n\nReport on GitHub with the save anyway? "
                              "E-mail is the safer way."),
     "m_bericht_info": ("Completionist legt einen Bericht als ZIP bei: Protokolle der letzten 7 Tage, Einstellungen, "
                        "Systemangaben und Karten-Diagnose. Windows-Benutzer- und Profilnamen werden darin unkenntlich "
@@ -549,6 +561,10 @@ T = {
                       "afterwards: the program folder opens and you can move it to the recycle bin."),
     "l_nur_daten": ("Nur Daten löschen", "Delete data only"), "l_alles": ("Daten und Programm löschen",
                                                                        "Delete data and program"),
+    "l_beschaeftigt": ("Completionist bearbeitet gerade noch einen Spielstand. Es wurde nichts gelöscht – "
+                       "versuch es in einer Minute noch einmal.",
+                       "Completionist is still working on a save. Nothing was deleted – please try again in a "
+                       "minute."),
     "l_tschuess_titel": ("Tschüss", "Goodbye"),
     "l_tschuess_daten": ("Alles gelöscht. Danke, dass du Completionist ausprobiert hast – gute Fahrt!",
                          "Everything deleted. Thanks for trying Completionist – drive safe!"),

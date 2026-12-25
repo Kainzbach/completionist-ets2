@@ -7,6 +7,28 @@ from texte import texte as tx
 
 # Fuer Spieler geschrieben (nicht technisch), neueste Version zuerst. Das technische Protokoll steht in CHANGELOG.md.
 NEUIGKEITEN = [
+    ("0.3.2", [
+        ("Das Fenster stockt nicht mehr: Die Länder-Tabelle wird viel schneller gezeichnet, z. B. nach dem Speichern, "
+         "beim Sortieren und beim Ändern der Fenstergröße.",
+         "The window no longer stutters: the country table is drawn much faster, e.g. after saving, when sorting and "
+         "when resizing the window."),
+        ("Sicherer: Downloads und das Entpack-Werkzeug werden strenger geprüft.",
+         "Safer: downloads and the unpacking tool are checked more strictly."),
+        ("Kleinere Fehlerbehebungen, z. B. bei „Einrichtung neu starten“ und „Rückgängig“.",
+         "Smaller bug fixes, e.g. for “Run setup again” and “Undo”."),
+    ]),
+    ("0.3.1", [
+        ("Fehlerbehebungen: Es können nicht mehr zwei Completionist gleichzeitig laufen, und bei der Zeitumstellung "
+         "bleiben die Sicherungen in der richtigen Reihenfolge.",
+         "Bug fixes: two Completionist can no longer run at the same time, and backups stay in the right order "
+         "when the clock changes."),
+        ("Ein neues Karten-DLC, das Completionist noch nicht kennt, wird jetzt immer gemeldet, auch wenn es schon "
+         "beim Einrichten installiert war.",
+         "A new map DLC that Completionist doesn't know yet is now always reported, even if it was already "
+         "installed during setup."),
+        ("„Alles löschen“ friert das Fenster nicht mehr ein.",
+         "“Delete everything” no longer freezes the window."),
+    ]),
     ("0.3.0", [
         ("Deine Daten sind besser geschützt: Beim Melden ist der Spielstand nie mehr vorausgewählt, und auf GitHub "
          "(öffentlich) fragt Completionist vorher nach.",

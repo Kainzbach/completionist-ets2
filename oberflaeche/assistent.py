@@ -6,13 +6,12 @@ import logging, os, threading, time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from kern.kartenindex import sicht_cache_leeren
 from kern.waechter import finde_plaetze, liste_spielstaende, vorschau
 from oberflaeche import aussehen
 from oberflaeche.helfer import Rollrahmen, fehler_text, mitwachsen, zeit_text
 from spiel.spielstand import profil_anzeigename
 from system.autostart import autostart_setzen
-from system.extractor import EXTRACTOR_SEITE, PLATZ_BENOETIGT, einrichten, finde_extractor, lade_extractor
+from system.extractor import EXTRACTOR_SEITE, PLATZ_BENOETIGT, finde_extractor, lade_extractor
 from system.pfade import daten_ordner, oeffne_url, sha256_datei
 from system.spielsuche import finde_cloud_profile, finde_profile, finde_spielordner, freier_platz, index_passt, pruefe_spielordner, unterordner_korrigieren
 from system.updates import virustotal_url
@@ -308,6 +307,8 @@ class AssistentTeil:
     def _fortschritt_text(self, info):
         if info[0] == "entpacken":
             return tr("a6_entpacken", info[1], info[2], info[3])
+        if info[0] == "dlc":
+            return tr("a6_dlc", info[1], info[2])
         sub = info[1]
         if isinstance(sub, tuple) and sub[0] == "karte":
             return tr("a6_karte", sub[1], sub[2])
@@ -317,46 +318,25 @@ class AssistentTeil:
         self.a6_knopf.configure(state="disabled")
         self.a_zurueck.configure(state="disabled")
         self._a_ok(False)
-        self.einlesen_laeuft = True
 
-        def fs(anteil, info):
-            if self.fortschritt_gedrosselt(anteil):
-                self.q.put({"typ": "ui", "f": lambda: self._a6_fs(anteil, info)})
+        def ok():
+            if not self.da("a6_balken"):              # Seite gibt es nicht mehr: Ergebnis trotzdem uebernehmen
+                self.waechter_starten()
+                self.hauptfenster()
+                return
+            self.a6_balken["value"] = 1000
+            self._a6_fertig_text()
+            self.a_zurueck.configure(state="normal")
+            self._a_ok(True)
 
-        def arbeit():
-            try:
-                idx = einrichten(self.e["spielordner"], fs, finde_extractor(self.e))
-
-                def ok():
-                    self.index = idx
-                    self.einlesen_laeuft = False
-                    self.status_anzeige()
-                    if not self.da("a6_balken"):
-                        # Einrichtungsseite gibt es nicht mehr: Ergebnis trotzdem übernehmen
-                        sicht_cache_leeren()
-                        self.waechter_starten()
-                        self.hauptfenster()
-                        return
-                    self.a6_balken["value"] = 1000
-                    self._a6_fertig_text()
-                    self.a_zurueck.configure(state="normal")
-                    self._a_ok(True)
-                self.q.put({"typ": "ui", "f": ok})
-            except Exception as fehler:
-                log.exception("Einrichtung")
-                m = fehler_text(fehler)
-
-                def schlecht():
-                    self.einlesen_laeuft = False
-                    self.status_anzeige()
-                    if not self.da("a6_status"):
-                        self.einlesen_fehlgeschlagen(m)
-                        return
-                    self.a6_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
-                    self.a6_knopf.configure(state="normal")
-                    self.a_zurueck.configure(state="normal")
-                self.q.put({"typ": "ui", "f": schlecht})
-        threading.Thread(target=arbeit, daemon=True).start()
+        def schlecht(m):
+            if not self.da("a6_status"):
+                self.einlesen_fehlgeschlagen(m)
+                return
+            self.a6_status.configure(text=tr("a6_fehler", m), foreground=self.p.fehler)
+            self.a6_knopf.configure(state="normal")
+            self.a_zurueck.configure(state="normal")
+        self.einlesen_starten(finde_extractor(self.e), self._a6_fs, ok, schlecht)
 
     def _a6_fs(self, anteil, info):
         if self.da("a6_balken"):
